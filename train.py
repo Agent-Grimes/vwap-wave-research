@@ -1,13 +1,16 @@
 """
-vwap_wave setup experiment script.
+vwap_wave full-strategy experiment script.
 
 Replaces the LLM training loop with vwap_wave NautilusTrader backtests.
 The agent modifies the CONFIG section to tune the 4 Drysdale trading setups.
+Each evaluation runs one 30-trading-day all-setups TopstepX backtest.
 
-Usage: uv run train.py
+Usage: python3 train.py
 """
 
 from __future__ import annotations
+
+# ruff: noqa: E402
 
 # ============================================================
 # CONFIG — agent modifies this section.
@@ -56,16 +59,19 @@ PER_TRADE_RISK_USD: int = 100
 # HARNESS — do not modify below this line.
 # ============================================================
 
+import json
 import os
 import re
 import subprocess
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
 _VWAP_ROOT = Path.home() / "projects" / "vwap_wave"
 _VWAP_PYTHON = _VWAP_ROOT / ".venv" / "bin" / "python"
 _BACKTEST = _VWAP_ROOT / "spikes" / "backtest_runner.py"
 _CONFIG = _VWAP_ROOT / "config" / "default.yaml"
+_SYMBOLS = ["MES", "MNQ", "MGC"]
 
 # Forbidden fields — the agent must never change these; they are locked here.
 _STARTING_BALANCE = "50000"
@@ -89,7 +95,7 @@ execution_mode: signal_only
 account_type: combine
 account_size: "50K"
 
-enabled_instruments: ["MES", "NMQ", "MGC"]
+enabled_instruments: ["MES", "MNQ", "MGC"]
 allow_minis: false
 
 timezone_trading: "America/New_York"
@@ -142,7 +148,7 @@ live_trading: false
 
 strategy:
   symbol: MES
-  nautilus_instrument_id: ESM6.SIM
+  nautilus_instrument_id: MESM6.SIM
   bar_timeframe: 1m
   bar_aggregation_minutes: 1
   signal_expiry_minutes: 1
@@ -254,13 +260,43 @@ def _load_env() -> dict[str, str]:
     return env
 
 
-def _run(setup_arg: str | None, env: dict[str, str]) -> str:
-    cmd = [str(_VWAP_PYTHON), str(_BACKTEST), "--source", "topstepx", "--days", "5"]
-    if setup_arg:
-        cmd += ["--setups", setup_arg]
+@dataclass(frozen=True)
+class SymbolResult:
+    symbol: str
+    output: str
+    net_pnl: float
+    mll_breached: bool
+    total_trades: int
+    setup_perf: dict[str, tuple[int, float]]
+
+
+@dataclass(frozen=True)
+class EvaluationResult:
+    net_pnl: float
+    mll_breached: bool
+    total_trades: int
+    setup_perf: dict[str, tuple[int, float]]
+    symbols: list[SymbolResult]
+
+
+def _run(env: dict[str, str], symbol: str) -> str:
+    cmd = [
+        str(_VWAP_PYTHON),
+        str(_BACKTEST),
+        "--source",
+        "topstepx",
+        "--symbol",
+        symbol,
+        "--days",
+        "30",
+        "--setups",
+        "all",
+        "--max-signal-details",
+        "0",
+    ]
     r = subprocess.run(
         cmd, capture_output=True, text=True, env=env,
-        cwd=str(_VWAP_ROOT), timeout=180,
+        cwd=str(_VWAP_ROOT), timeout=300,
     )
     return r.stdout + r.stderr
 
@@ -274,33 +310,93 @@ def _parse_setup(output: str, setup_id: str) -> tuple[int, float]:
     return 0, 0.0
 
 
-def _parse_combined(output: str) -> tuple[float, bool]:
+def _parse_combined(output: str) -> tuple[float, bool, int]:
     pnl = 0.0
+    total_trades = 0
     for line in output.splitlines():
         if "  Net PnL:" in line:
             m = re.search(r"\$(-?[\d.]+)", line)
             if m:
                 pnl = float(m.group(1))
-    return pnl, "MLL breached:        True" in output
+        elif "  Simulated trades:" in line:
+            m = re.search(r"(\d+)", line)
+            if m:
+                total_trades = int(m.group(1))
+    return pnl, "MLL breached:        True" in output, total_trades
 
 
-t0 = time.time()
-_write_config()
-_env = _load_env()
+def evaluate_all_symbols(env: dict[str, str]) -> EvaluationResult:
+    setups = ["setup_1", "setup_2", "setup_3", "setup_4"]
+    symbol_results: list[SymbolResult] = []
 
-_setups = ["setup_1", "setup_2", "setup_3", "setup_4"]
-_isolated: dict[str, tuple[int, float]] = {}
-for _s in _setups:
-    _isolated[_s] = _parse_setup(_run(_s, _env), _s)
+    for symbol in _SYMBOLS:
+        output = _run(env, symbol)
+        setup_perf = {setup: _parse_setup(output, setup) for setup in setups}
+        net_pnl, mll_breached, total_trades = _parse_combined(output)
+        symbol_results.append(
+            SymbolResult(
+                symbol=symbol,
+                output=output,
+                net_pnl=net_pnl,
+                mll_breached=mll_breached,
+                total_trades=total_trades,
+                setup_perf=setup_perf,
+            )
+        )
 
-_combined_out = _run(None, _env)
-_net_pnl, _mll = _parse_combined(_combined_out)
+    aggregate_setup_perf: dict[str, tuple[int, float]] = {}
+    for setup in setups:
+        aggregate_setup_perf[setup] = (
+            sum(row.setup_perf[setup][0] for row in symbol_results),
+            sum(row.setup_perf[setup][1] for row in symbol_results),
+        )
 
-print("---")
-print(f"net_pnl:          {_net_pnl:.2f}")
-for _s in _setups:
-    _trades, _pnl = _isolated[_s]
-    print(f"{_s}_pnl:      {_pnl:.2f}")
-    print(f"{_s}_trades:   {_trades}")
-print(f"mll_breached:     {'true' if _mll else 'false'}")
-print(f"total_seconds:    {time.time() - t0:.1f}")
+    return EvaluationResult(
+        net_pnl=sum(row.net_pnl for row in symbol_results),
+        mll_breached=any(row.mll_breached for row in symbol_results),
+        total_trades=sum(row.total_trades for row in symbol_results),
+        setup_perf=aggregate_setup_perf,
+        symbols=symbol_results,
+    )
+
+
+def _write_score(result: EvaluationResult) -> None:
+    Path("score.json").write_text(
+        json.dumps(
+            {
+                "net_pnl": result.net_pnl,
+                "mll_breached": result.mll_breached,
+                "total_trades": result.total_trades,
+                "symbols": {row.symbol: row.net_pnl for row in result.symbols},
+            },
+            indent=2,
+        )
+        + "\n"
+    )
+
+
+def main() -> int:
+    t0 = time.time()
+    _write_config()
+    env = _load_env()
+    result = evaluate_all_symbols(env)
+    _write_score(result)
+
+    print("---")
+    print(f"net_pnl:          {result.net_pnl:.2f}")
+    print(f"total_trades:     {result.total_trades}")
+    for row in result.symbols:
+        print(f"{row.symbol.lower()}_pnl:       {row.net_pnl:.2f}")
+        print(f"{row.symbol.lower()}_trades:    {row.total_trades}")
+        print(f"{row.symbol.lower()}_mll:       {'true' if row.mll_breached else 'false'}")
+    for setup in ["setup_1", "setup_2", "setup_3", "setup_4"]:
+        trades, pnl = result.setup_perf[setup]
+        print(f"{setup}_pnl:      {pnl:.2f}")
+        print(f"{setup}_trades:   {trades}")
+    print(f"mll_breached:     {'true' if result.mll_breached else 'false'}")
+    print(f"total_seconds:    {time.time() - t0:.1f}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
