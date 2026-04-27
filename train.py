@@ -28,7 +28,7 @@ RR_BONUS_POINTS_PER_RR: int = 5
 RR_BONUS_MAX: int = 10
 
 # Setup 2: Fade Value Area Extremes
-SETUP_2_MAX_VWAP_SLOPE: float = 0.5       # rejects trade if VWAP slope exceeds this
+SETUP_2_MAX_VWAP_SLOPE: float = 0.3       # rejects trade if VWAP slope exceeds this
 SETUP_2_ATR_PROXIMITY_FALLBACK: float = 2.0
 SETUP_2_ALLOW_FAILED_REGIMES: bool = True
 SETUP_2_TARGET_OPPOSITE_VALUE_AREA: bool = False
