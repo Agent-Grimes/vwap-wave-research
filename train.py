@@ -24,7 +24,7 @@ SETUP_3_BASE_SCORE: int = 80    # Return to Value
 SETUP_4_BASE_SCORE: int = 80    # VWAP Bounce
 
 # Shared setup parameters
-STOP_DISTANCE_POINTS: float = 5.0
+STOP_DISTANCE_POINTS: float = 4.0
 FIRST_TOUCH_ONLY: bool = True
 RR_BONUS_FLOOR: float = 2.0
 RR_BONUS_POINTS_PER_RR: int = 5
