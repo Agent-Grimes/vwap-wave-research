@@ -65,13 +65,16 @@ import re
 import subprocess
 import time
 from dataclasses import dataclass
+from datetime import date, timedelta
 from pathlib import Path
 
 _VWAP_ROOT = Path.home() / "projects" / "vwap_wave"
 _VWAP_PYTHON = _VWAP_ROOT / ".venv" / "bin" / "python"
 _BACKTEST = _VWAP_ROOT / "spikes" / "backtest_runner.py"
 _CONFIG = _VWAP_ROOT / "config" / "default.yaml"
-_SYMBOLS = ["MES", "MNQ", "MGC"]
+_SYMBOLS = ["MES"]
+_FOLD_SIZE_TRADING_DAYS = 10
+_NUM_FOLDS = 3
 
 # Forbidden fields — the agent must never change these; they are locked here.
 _STARTING_BALANCE = "50000"
@@ -279,7 +282,56 @@ class EvaluationResult:
     symbols: list[SymbolResult]
 
 
-def _run(env: dict[str, str], symbol: str) -> str:
+@dataclass(frozen=True)
+class FoldResult:
+    name: str
+    start: str
+    end: str
+    result: SymbolResult
+
+
+def _iso_day_start(day: date) -> str:
+    return f"{day.isoformat()}T00:00:00Z"
+
+
+def _iso_day_end(day: date) -> str:
+    return f"{day.isoformat()}T23:59:59Z"
+
+
+def _trading_days_ending(as_of: date, count: int) -> list[date]:
+    days: list[date] = []
+    cur = as_of
+    while len(days) < count:
+        if cur.weekday() < 5:
+            days.append(cur)
+        cur -= timedelta(days=1)
+    return list(reversed(days))
+
+
+def _build_mes_fold_windows(as_of: date) -> list[tuple[str, str, str]]:
+    days = _trading_days_ending(as_of, _FOLD_SIZE_TRADING_DAYS * _NUM_FOLDS)
+    folds: list[tuple[str, str, str]] = []
+    for idx in range(_NUM_FOLDS):
+        chunk = days[idx * _FOLD_SIZE_TRADING_DAYS: (idx + 1) * _FOLD_SIZE_TRADING_DAYS]
+        folds.append((f"fold_{idx + 1}", _iso_day_start(chunk[0]), _iso_day_end(chunk[-1])))
+    return folds
+
+
+def _latest_available_mes_date() -> date:
+    dates: list[date] = []
+    data_dir = _VWAP_ROOT / "data"
+    for path in data_dir.glob("topstepx_CON_F_US_MES*_1m_*.raw.jsonl"):
+        if path.stat().st_size == 0:
+            continue
+        match = re.search(r"_(\d{4}-\d{2}-\d{2})\.raw\.jsonl$", path.name)
+        if match:
+            dates.append(date.fromisoformat(match.group(1)))
+    if not dates:
+        raise RuntimeError("No cached MES TopstepX raw files found")
+    return max(dates)
+
+
+def _run(env: dict[str, str], symbol: str, start: str | None = None, end: str | None = None) -> str:
     cmd = [
         str(_VWAP_PYTHON),
         str(_BACKTEST),
@@ -287,13 +339,15 @@ def _run(env: dict[str, str], symbol: str) -> str:
         "topstepx",
         "--symbol",
         symbol,
-        "--days",
-        "30",
         "--setups",
         "all",
         "--max-signal-details",
         "0",
     ]
+    if start and end:
+        cmd += ["--start", start, "--end", end]
+    else:
+        cmd += ["--days", "30"]
     r = subprocess.run(
         cmd, capture_output=True, text=True, env=env,
         cwd=str(_VWAP_ROOT), timeout=300,
@@ -360,6 +414,45 @@ def evaluate_all_symbols(env: dict[str, str]) -> EvaluationResult:
     )
 
 
+def evaluate_mes_folds(env: dict[str, str]) -> tuple[EvaluationResult, list[FoldResult]]:
+    setups = ["setup_1", "setup_2", "setup_3", "setup_4"]
+    fold_results: list[FoldResult] = []
+    for name, start, end in _build_mes_fold_windows(_latest_available_mes_date()):
+        output = _run(env, "MES", start, end)
+        setup_perf = {setup: _parse_setup(output, setup) for setup in setups}
+        net_pnl, mll_breached, total_trades = _parse_combined(output)
+        fold_results.append(
+            FoldResult(
+                name=name,
+                start=start,
+                end=end,
+                result=SymbolResult(
+                    symbol="MES",
+                    output=output,
+                    net_pnl=net_pnl,
+                    mll_breached=mll_breached,
+                    total_trades=total_trades,
+                    setup_perf=setup_perf,
+                ),
+            )
+        )
+
+    aggregate_setup_perf: dict[str, tuple[int, float]] = {}
+    for setup in setups:
+        aggregate_setup_perf[setup] = (
+            sum(row.result.setup_perf[setup][0] for row in fold_results),
+            sum(row.result.setup_perf[setup][1] for row in fold_results),
+        )
+    aggregate = EvaluationResult(
+        net_pnl=sum(row.result.net_pnl for row in fold_results),
+        mll_breached=any(row.result.mll_breached for row in fold_results),
+        total_trades=sum(row.result.total_trades for row in fold_results),
+        setup_perf=aggregate_setup_perf,
+        symbols=[row.result for row in fold_results],
+    )
+    return aggregate, fold_results
+
+
 def _write_score(result: EvaluationResult) -> None:
     Path("score.json").write_text(
         json.dumps(
@@ -379,16 +472,19 @@ def main() -> int:
     t0 = time.time()
     _write_config()
     env = _load_env()
-    result = evaluate_all_symbols(env)
+    result, folds = evaluate_mes_folds(env)
     _write_score(result)
 
     print("---")
+    print("validation:       mes_3_folds")
     print(f"net_pnl:          {result.net_pnl:.2f}")
     print(f"total_trades:     {result.total_trades}")
-    for row in result.symbols:
-        print(f"{row.symbol.lower()}_pnl:       {row.net_pnl:.2f}")
-        print(f"{row.symbol.lower()}_trades:    {row.total_trades}")
-        print(f"{row.symbol.lower()}_mll:       {'true' if row.mll_breached else 'false'}")
+    for fold in folds:
+        row = fold.result
+        print(f"{fold.name}_window:   {fold.start} -> {fold.end}")
+        print(f"{fold.name}_pnl:      {row.net_pnl:.2f}")
+        print(f"{fold.name}_trades:   {row.total_trades}")
+        print(f"{fold.name}_mll:      {'true' if row.mll_breached else 'false'}")
     for setup in ["setup_1", "setup_2", "setup_3", "setup_4"]:
         trades, pnl = result.setup_perf[setup]
         print(f"{setup}_pnl:      {pnl:.2f}")
