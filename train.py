@@ -18,20 +18,20 @@ from __future__ import annotations
 # ============================================================
 
 # Setup scores: minimum signal score required to take a trade.
-SETUP_1_BASE_SCORE: int = 80    # Discovery Continuation
-SETUP_2_BASE_SCORE: int = 85    # Fade Value Area Extremes
-SETUP_3_BASE_SCORE: int = 80    # Return to Value
-SETUP_4_BASE_SCORE: int = 80    # VWAP Bounce
+SETUP_1_BASE_SCORE: int = 80# Discovery Continuation
+SETUP_2_BASE_SCORE: int = 85# Fade Value Area Extremes
+SETUP_3_BASE_SCORE: int = 80# Return to Value
+SETUP_4_BASE_SCORE: int = 80# VWAP Bounce
 
 # Shared setup parameters
-STOP_DISTANCE_POINTS: float = 4.5
+STOP_DISTANCE_POINTS: float = 4.35
 FIRST_TOUCH_ONLY: bool = True
 RR_BONUS_FLOOR: float = 2.0
 RR_BONUS_POINTS_PER_RR: int = 5
 RR_BONUS_MAX: int = 10
 
 # Setup 2: Fade Value Area Extremes
-SETUP_2_MAX_VWAP_SLOPE: float = 0.3       # rejects trade if VWAP slope exceeds this
+SETUP_2_MAX_VWAP_SLOPE: float = 0.3# rejects trade if VWAP slope exceeds this
 SETUP_2_ATR_PROXIMITY_FALLBACK: float = 2.0
 SETUP_2_ALLOW_FAILED_REGIMES: bool = True
 SETUP_2_TARGET_OPPOSITE_VALUE_AREA: bool = False
@@ -40,9 +40,9 @@ SETUP_2_TARGET_OPPOSITE_VALUE_AREA: bool = False
 SETUP_3_REQUIRE_RETEST: bool = True
 
 # Setup 4: VWAP Bounce (most restrictive)
-SETUP_4_MIN_DISCOVERY_BARS: int = 3       # bars of confirmed discovery required
-SETUP_4_MIN_SLOPE: float = 0.3            # minimum VWAP slope magnitude
-SETUP_4_MIN_WICK_RATIO: float = 0.40      # stall wick ratio at VWAP
+SETUP_4_MIN_DISCOVERY_BARS: int = 3# bars of confirmed discovery required
+SETUP_4_MIN_SLOPE: float = 0.3# minimum VWAP slope magnitude
+SETUP_4_MIN_WICK_RATIO: float = 0.40# stall wick ratio at VWAP
 SETUP_4_VWAP_PROXIMITY_FALLBACK: float = 2.0
 
 # Regime acceptance
