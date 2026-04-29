@@ -24,26 +24,53 @@ SETUP_3_BASE_SCORE: int = 80# Return to Value
 SETUP_4_BASE_SCORE: int = 80# VWAP Bounce
 
 # Shared setup parameters
-STOP_DISTANCE_POINTS: float = 11.00
+STOP_DISTANCE_SETUP_1: float = 4.0
+STOP_DISTANCE_SETUP_2: float = 4.0
+STOP_DISTANCE_SETUP_3: float = 4.0
+STOP_DISTANCE_SETUP_4: float = 4.0
 FIRST_TOUCH_ONLY: bool = True
 RR_BONUS_FLOOR: float = 2.0
 RR_BONUS_POINTS_PER_RR: int = 5
 RR_BONUS_MAX: int = 10
 
+# Per-setup min RR (floor for each setup; global MIN_RR is the risk-engine floor)
+MIN_RR_SETUP_1: float = 2.0
+MIN_RR_SETUP_2: float = 2.0
+MIN_RR_SETUP_3: float = 2.0
+MIN_RR_SETUP_4: float = 2.0
+
+# Setup 1: Discovery Continuation (hardening gates)
+SETUP_1_ENTRY_ZONE_LOWER_SIGMA: float = 1.0# min sigma from VWAP to enter (0=off)
+SETUP_1_ENTRY_ZONE_UPPER_SIGMA: float = 1.5# max sigma from VWAP to enter
+SETUP_1_REQUIRE_BAND_PIERCE: bool = False# require price to have touched ±1σ
+SETUP_1_MIN_BODY_RATIO: float = 0.0# min body/range ratio (0=no filter)
+SETUP_1_MIN_CLOSE_RATIO: float = 0.5# where close must sit in range (0.5=upper half)
+SETUP_1_MIN_VWAP_SLOPE: float = 0.0# min |VWAP slope| for continuation (0=no filter)
+SETUP_1_TWO_BAR_CONFIRM: bool = False# require prior bar near band
+
 # Setup 2: Fade Value Area Extremes
 SETUP_2_MAX_VWAP_SLOPE: float = 0.3# rejects trade if VWAP slope exceeds this
 SETUP_2_ATR_PROXIMITY_FALLBACK: float = 2.0
-SETUP_2_ALLOW_FAILED_REGIMES: bool = True
+SETUP_2_ALLOW_FAILED_REGIMES: bool = False
 SETUP_2_TARGET_OPPOSITE_VALUE_AREA: bool = False
+SETUP_2_MIN_REJECT_WICK_RATIO: float = 0.60# min wick ratio for rejection
+SETUP_2_REQUIRE_PRIOR_BAND_TOUCH: bool = True# require prior bar to touch band
 
 # Setup 3: Return to Value
 SETUP_3_REQUIRE_RETEST: bool = True
+SETUP_3_COOLDOWN_BARS: int = 5
+SETUP_3_REQUIRE_CLOSE_INSIDE: bool = False# require close back inside ±1σ
+SETUP_3_ENTRY_ZONE_LOWER_SIGMA: float = 0.0# min sigma from VWAP (0=no lower bound)
+SETUP_3_ENTRY_ZONE_UPPER_SIGMA: float = 0.0# max sigma from VWAP (0=disabled)
+SETUP_3_USE_WICK_STOP: bool = False# use wick-based stop
 
 # Setup 4: VWAP Bounce (most restrictive)
 SETUP_4_MIN_DISCOVERY_BARS: int = 3# bars of confirmed discovery required
 SETUP_4_MIN_SLOPE: float = 0.3# minimum VWAP slope magnitude
 SETUP_4_MIN_WICK_RATIO: float = 0.40# stall wick ratio at VWAP
 SETUP_4_VWAP_PROXIMITY_FALLBACK: float = 2.0
+SETUP_4_REQUIRE_PRIOR_BREAK: bool = False# require candle to break prior bar
+SETUP_4_SEQUENCE_LENGTH: int = 3# bars for HH/HL or LL/LH sequence
 
 # Regime acceptance
 ACCEPTANCE_TIME_BARS_1M: int = 3
@@ -54,6 +81,8 @@ REGIME_PERSISTENCE_BARS: int = 2
 MIN_RR: float = 2.0
 CUSHION_RISK_FRACTION: float = 0.50
 PER_TRADE_RISK_USD: int = 100
+MAX_OPEN_POSITIONS: int = 1
+DAILY_PROFIT_THROTTLE_USD: int = 500
 
 # ============================================================
 # HARNESS — do not modify below this line.
@@ -67,6 +96,7 @@ import time
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
+from statistics import median, pstdev
 
 _VWAP_ROOT = Path.home() / "projects" / "vwap_wave"
 _VWAP_PYTHON = _VWAP_ROOT / ".venv" / "bin" / "python"
@@ -75,6 +105,12 @@ _CONFIG = _VWAP_ROOT / "config" / "default.yaml"
 _SYMBOLS = ["MES"]
 _FOLD_SIZE_TRADING_DAYS = 10
 _NUM_FOLDS = 3
+_MIN_TOTAL_TRADES = 15
+_MIN_FOLD_TRADES = 3
+_MAX_BEST_DAY_SHARE = 0.50
+_SLIPPAGE_STRESS_ARGS = ["--slippage-ticks", "2", "--fee-per-contract-side", "2.00"]
+_NEIGHBORHOOD_PARAM = "STOP_DISTANCE_SETUP_1"
+_NEIGHBORHOOD_STEP = 0.50
 
 # Forbidden fields — the agent must never change these; they are locked here.
 _STARTING_BALANCE = "50000"
@@ -85,12 +121,26 @@ def _b(v: bool) -> str:
     return "true" if v else "false"
 
 
-def _write_config() -> None:
+def _write_config(overrides: dict[str, object] | None = None) -> None:
     """Regenerate vwap_wave/config/default.yaml from the current CONFIG constants.
 
     This file is overwritten on every run so the config always matches train.py.
     Restore original with: git -C ~/projects/vwap_wave checkout -- config/default.yaml
     """
+    if overrides:
+        previous: dict[str, object] = {}
+        for key, value in overrides.items():
+            if key not in globals():
+                raise KeyError(f"Unknown CONFIG override: {key}")
+            previous[key] = globals()[key]
+            globals()[key] = value
+        try:
+            _write_config()
+        finally:
+            for key, value in previous.items():
+                globals()[key] = value
+        return
+
     _CONFIG.write_text(f"""\
 # Written by autoresearch/train.py — do not edit manually.
 # Restore with: git -C ~/projects/vwap_wave checkout -- config/default.yaml
@@ -107,11 +157,11 @@ trade_start_et: "09:30"
 trade_end_et: "16:00"
 flatten_time_ct: "15:00"
 
-max_open_positions_total: 1
+max_open_positions_total: {MAX_OPEN_POSITIONS}
 max_trades_per_day: 99
 per_trade_risk_usd: "{PER_TRADE_RISK_USD}"
 personal_daily_loss_lock_usd: "250"
-daily_profit_throttle_usd: "500"
+daily_profit_throttle_usd: "{DAILY_PROFIT_THROTTLE_USD}"
 safety_buffer_usd: "300"
 cushion_risk_fraction: "{CUSHION_RISK_FRACTION}"
 min_rr: "{MIN_RR}"
@@ -164,8 +214,14 @@ setups:
     setup_3: true
     setup_4: true
   evaluation_priority: [setup_2, setup_3, setup_1, setup_4]
-  stop_distance_points: "{STOP_DISTANCE_POINTS}"
-  min_rr: "{MIN_RR}"
+  stop_distance_points_setup_1: "{STOP_DISTANCE_SETUP_1}"
+  stop_distance_points_setup_2: "{STOP_DISTANCE_SETUP_2}"
+  stop_distance_points_setup_3: "{STOP_DISTANCE_SETUP_3}"
+  stop_distance_points_setup_4: "{STOP_DISTANCE_SETUP_4}"
+  min_rr_setup_1: "{MIN_RR_SETUP_1}"
+  min_rr_setup_2: "{MIN_RR_SETUP_2}"
+  min_rr_setup_3: "{MIN_RR_SETUP_3}"
+  min_rr_setup_4: "{MIN_RR_SETUP_4}"
   base_scores:
     setup_1: {SETUP_1_BASE_SCORE}
     setup_2: {SETUP_2_BASE_SCORE}
@@ -175,15 +231,35 @@ setups:
   rr_bonus_points_per_rr: "{RR_BONUS_POINTS_PER_RR}"
   rr_bonus_max: {RR_BONUS_MAX}
   first_touch_only: {_b(FIRST_TOUCH_ONLY)}
+  # Setup 1 hardening
+  setup_1_entry_zone_lower_sigma: "{SETUP_1_ENTRY_ZONE_LOWER_SIGMA}"
+  setup_1_entry_zone_upper_sigma: "{SETUP_1_ENTRY_ZONE_UPPER_SIGMA}"
+  setup_1_require_band_pierce: {_b(SETUP_1_REQUIRE_BAND_PIERCE)}
+  setup_1_min_body_ratio: "{SETUP_1_MIN_BODY_RATIO}"
+  setup_1_min_close_ratio: "{SETUP_1_MIN_CLOSE_RATIO}"
+  setup_1_min_vwap_slope: "{SETUP_1_MIN_VWAP_SLOPE}"
+  setup_1_two_bar_confirm: {_b(SETUP_1_TWO_BAR_CONFIRM)}
+  # Setup 2
   setup_2_max_vwap_slope: "{SETUP_2_MAX_VWAP_SLOPE}"
   setup_2_atr_proximity_fallback: "{SETUP_2_ATR_PROXIMITY_FALLBACK}"
   setup_2_allow_failed_regimes: {_b(SETUP_2_ALLOW_FAILED_REGIMES)}
   setup_2_target_opposite_value_area: {_b(SETUP_2_TARGET_OPPOSITE_VALUE_AREA)}
+  setup_2_min_reject_wick_ratio: "{SETUP_2_MIN_REJECT_WICK_RATIO}"
+  setup_2_require_prior_band_touch: {_b(SETUP_2_REQUIRE_PRIOR_BAND_TOUCH)}
+  # Setup 3
   setup_3_require_retest: {_b(SETUP_3_REQUIRE_RETEST)}
+  setup_3_cooldown_bars: {SETUP_3_COOLDOWN_BARS}
+  setup_3_require_close_inside: {_b(SETUP_3_REQUIRE_CLOSE_INSIDE)}
+  setup_3_entry_zone_lower_sigma: "{SETUP_3_ENTRY_ZONE_LOWER_SIGMA}"
+  setup_3_entry_zone_upper_sigma: "{SETUP_3_ENTRY_ZONE_UPPER_SIGMA}"
+  setup_3_use_wick_stop: {_b(SETUP_3_USE_WICK_STOP)}
+  # Setup 4
   setup_4_min_discovery_bars: {SETUP_4_MIN_DISCOVERY_BARS}
   setup_4_min_slope: "{SETUP_4_MIN_SLOPE}"
   setup_4_min_wick_ratio: "{SETUP_4_MIN_WICK_RATIO}"
   setup_4_vwap_proximity_fallback: "{SETUP_4_VWAP_PROXIMITY_FALLBACK}"
+  setup_4_require_prior_break: {_b(SETUP_4_REQUIRE_PRIOR_BREAK)}
+  setup_4_sequence_length: {SETUP_4_SEQUENCE_LENGTH}
 
 scoring:
   enabled: false
@@ -283,6 +359,52 @@ class EvaluationResult:
 
 
 @dataclass(frozen=True)
+class RobustDiagnostics:
+    robust_score: float
+    candidate_status: str
+    gates_passed: bool
+    gates_failed: tuple[str, ...]
+    median_fold_pnl: float
+    worst_fold_pnl: float
+    fold_pnl_stddev: float
+    min_fold_trades: int
+    zero_trade_folds: int
+    best_day_pnl: float
+    best_day_share: float
+    remove_best_day_pnl: float
+    monte_carlo_breach_probability: float
+    topstep_pass_proxy: float
+
+
+@dataclass(frozen=True)
+class StressResult:
+    name: str
+    net_pnl: float
+    robust_score: float
+    gates_passed: bool
+    mll_breached: bool
+    total_trades: int
+
+
+@dataclass(frozen=True)
+class NeighborhoodResult:
+    param: str
+    value: float
+    net_pnl: float
+    robust_score: float
+    gates_passed: bool
+    min_fold_trades: int
+
+
+@dataclass(frozen=True)
+class CascadeReport:
+    diagnostics: RobustDiagnostics
+    slippage: StressResult | None
+    neighborhood: tuple[NeighborhoodResult, ...]
+    promotion_ready: bool
+
+
+@dataclass(frozen=True)
 class FoldResult:
     name: str
     start: str
@@ -331,7 +453,13 @@ def _latest_available_mes_date() -> date:
     return max(dates)
 
 
-def _run(env: dict[str, str], symbol: str, start: str | None = None, end: str | None = None) -> str:
+def _run(
+    env: dict[str, str],
+    symbol: str,
+    start: str | None = None,
+    end: str | None = None,
+    extra_args: list[str] | None = None,
+) -> str:
     cmd = [
         str(_VWAP_PYTHON),
         str(_BACKTEST),
@@ -348,6 +476,8 @@ def _run(env: dict[str, str], symbol: str, start: str | None = None, end: str | 
         cmd += ["--start", start, "--end", end]
     else:
         cmd += ["--days", "30"]
+    if extra_args:
+        cmd += extra_args
     r = subprocess.run(
         cmd, capture_output=True, text=True, env=env,
         cwd=str(_VWAP_ROOT), timeout=300,
@@ -377,6 +507,156 @@ def _parse_combined(output: str) -> tuple[float, bool, int]:
             if m:
                 total_trades = int(m.group(1))
     return pnl, "MLL breached:        True" in output, total_trades
+
+
+def _parse_daily_pnl(output: str) -> dict[str, float]:
+    daily: dict[str, float] = {}
+    in_block = False
+    for line in output.splitlines():
+        if line.strip() == "Daily PnL:":
+            in_block = True
+            continue
+        if in_block:
+            if not line.strip():
+                break
+            m = re.search(r"(\d{4}-\d{2}-\d{2}):\s+\$(-?[\d.]+)", line)
+            if m:
+                daily[m.group(1)] = float(m.group(2))
+    return daily
+
+
+def _parse_percent_line(output: str, label: str) -> float | None:
+    for line in output.splitlines():
+        if label in line:
+            m = re.search(r"(-?[\d.]+)%", line)
+            if m:
+                return float(m.group(1)) / 100.0
+    return None
+
+
+def _aggregate_daily_pnl(folds: list[FoldResult]) -> dict[str, float]:
+    daily: dict[str, float] = {}
+    for fold in folds:
+        for day, pnl in _parse_daily_pnl(fold.result.output).items():
+            daily[day] = daily.get(day, 0.0) + pnl
+    return daily
+
+
+def calculate_robust_diagnostics(result: EvaluationResult, folds: list[FoldResult]) -> RobustDiagnostics:
+    fold_pnls = [fold.result.net_pnl for fold in folds]
+    fold_trades = [fold.result.total_trades for fold in folds]
+    min_fold_trades = min(fold_trades) if fold_trades else 0
+    zero_trade_folds = sum(1 for trades in fold_trades if trades == 0)
+    median_fold_pnl = float(median(fold_pnls)) if fold_pnls else 0.0
+    worst_fold_pnl = min(fold_pnls) if fold_pnls else 0.0
+    fold_pnl_stddev = float(pstdev(fold_pnls)) if len(fold_pnls) > 1 else 0.0
+
+    daily = _aggregate_daily_pnl(folds)
+    best_day_pnl = max(daily.values()) if daily else 0.0
+    positive_best_day = max(best_day_pnl, 0.0)
+    best_day_share = positive_best_day / result.net_pnl if result.net_pnl > 0 else 0.0
+    remove_best_day_pnl = result.net_pnl - positive_best_day
+    monte_carlo_breach_probability = max(
+        (_parse_percent_line(fold.result.output, "Monte Carlo breach") or 0.0) for fold in folds
+    ) if folds else 0.0
+
+    gates_failed: list[str] = []
+    if result.mll_breached:
+        gates_failed.append("mll_breached")
+    if result.total_trades < _MIN_TOTAL_TRADES:
+        gates_failed.append(f"total_trades_below_{_MIN_TOTAL_TRADES}")
+    if min_fold_trades < _MIN_FOLD_TRADES:
+        gates_failed.append(f"fold_trades_below_{_MIN_FOLD_TRADES}")
+    if zero_trade_folds:
+        gates_failed.append("zero_trade_fold")
+    if best_day_share > _MAX_BEST_DAY_SHARE:
+        gates_failed.append("best_day_dependency")
+    if result.net_pnl > 0 and remove_best_day_pnl <= 0:
+        gates_failed.append("best_day_removal_failure")
+    if monte_carlo_breach_probability > 0.05:
+        gates_failed.append("monte_carlo_breach_risk")
+
+    low_trade_penalty = max(0, _MIN_TOTAL_TRADES - result.total_trades) * 25.0
+    fold_trade_penalty = sum(max(0, _MIN_FOLD_TRADES - trades) for trades in fold_trades) * 50.0
+    best_day_penalty = max(0.0, best_day_share - _MAX_BEST_DAY_SHARE) * 400.0
+    mll_penalty = 1000.0 if result.mll_breached else 0.0
+    breach_penalty = monte_carlo_breach_probability * 500.0
+    robust_score = (
+        median_fold_pnl
+        + 0.5 * worst_fold_pnl
+        - 0.25 * fold_pnl_stddev
+        - low_trade_penalty
+        - fold_trade_penalty
+        - best_day_penalty
+        - mll_penalty
+        - breach_penalty
+    )
+    topstep_pass_proxy = max(0.0, min(1.0, 1.0 - monte_carlo_breach_probability - max(0.0, best_day_share - _MAX_BEST_DAY_SHARE)))
+    gates_passed = not gates_failed
+
+    return RobustDiagnostics(
+        robust_score=robust_score,
+        candidate_status="stage1_pass" if gates_passed else "reject",
+        gates_passed=gates_passed,
+        gates_failed=tuple(gates_failed),
+        median_fold_pnl=median_fold_pnl,
+        worst_fold_pnl=worst_fold_pnl,
+        fold_pnl_stddev=fold_pnl_stddev,
+        min_fold_trades=min_fold_trades,
+        zero_trade_folds=zero_trade_folds,
+        best_day_pnl=best_day_pnl,
+        best_day_share=best_day_share,
+        remove_best_day_pnl=remove_best_day_pnl,
+        monte_carlo_breach_probability=monte_carlo_breach_probability,
+        topstep_pass_proxy=topstep_pass_proxy,
+    )
+
+
+def run_cascade_validation(env: dict[str, str], result: EvaluationResult, folds: list[FoldResult]) -> CascadeReport:
+    diagnostics = calculate_robust_diagnostics(result, folds)
+    if not diagnostics.gates_passed:
+        return CascadeReport(diagnostics=diagnostics, slippage=None, neighborhood=(), promotion_ready=False)
+
+    stress_result, stress_folds = evaluate_mes_folds(env, extra_args=_SLIPPAGE_STRESS_ARGS)
+    stress_diag = calculate_robust_diagnostics(stress_result, stress_folds)
+    slippage = StressResult(
+        name="slippage_2_ticks_fee_2_side",
+        net_pnl=stress_result.net_pnl,
+        robust_score=stress_diag.robust_score,
+        gates_passed=stress_diag.gates_passed and stress_result.net_pnl >= 0,
+        mll_breached=stress_result.mll_breached,
+        total_trades=stress_result.total_trades,
+    )
+    if not slippage.gates_passed:
+        return CascadeReport(diagnostics=diagnostics, slippage=slippage, neighborhood=(), promotion_ready=False)
+
+    neighborhood: list[NeighborhoodResult] = []
+    base_value = float(globals()[_NEIGHBORHOOD_PARAM])
+    for value in (base_value - _NEIGHBORHOOD_STEP, base_value + _NEIGHBORHOOD_STEP):
+        neighbor_result, neighbor_folds = evaluate_mes_folds(
+            env,
+            config_overrides={_NEIGHBORHOOD_PARAM: round(value, 2)},
+        )
+        neighbor_diag = calculate_robust_diagnostics(neighbor_result, neighbor_folds)
+        neighborhood.append(
+            NeighborhoodResult(
+                param=_NEIGHBORHOOD_PARAM,
+                value=round(value, 2),
+                net_pnl=neighbor_result.net_pnl,
+                robust_score=neighbor_diag.robust_score,
+                gates_passed=neighbor_diag.gates_passed and neighbor_diag.robust_score >= 0,
+                min_fold_trades=neighbor_diag.min_fold_trades,
+            )
+        )
+    _write_config()
+
+    promotion_ready = bool(neighborhood) and all(row.gates_passed for row in neighborhood)
+    return CascadeReport(
+        diagnostics=diagnostics,
+        slippage=slippage,
+        neighborhood=tuple(neighborhood),
+        promotion_ready=promotion_ready,
+    )
 
 
 def evaluate_all_symbols(env: dict[str, str]) -> EvaluationResult:
@@ -414,11 +694,18 @@ def evaluate_all_symbols(env: dict[str, str]) -> EvaluationResult:
     )
 
 
-def evaluate_mes_folds(env: dict[str, str]) -> tuple[EvaluationResult, list[FoldResult]]:
+def evaluate_mes_folds(
+    env: dict[str, str],
+    *,
+    extra_args: list[str] | None = None,
+    config_overrides: dict[str, object] | None = None,
+) -> tuple[EvaluationResult, list[FoldResult]]:
+    if config_overrides:
+        _write_config(config_overrides)
     setups = ["setup_1", "setup_2", "setup_3", "setup_4"]
     fold_results: list[FoldResult] = []
     for name, start, end in _build_mes_fold_windows(_latest_available_mes_date()):
-        output = _run(env, "MES", start, end)
+        output = _run(env, "MES", start, end, extra_args=extra_args)
         setup_perf = {setup: _parse_setup(output, setup) for setup in setups}
         net_pnl, mll_breached, total_trades = _parse_combined(output)
         fold_results.append(
@@ -453,13 +740,44 @@ def evaluate_mes_folds(env: dict[str, str]) -> tuple[EvaluationResult, list[Fold
     return aggregate, fold_results
 
 
-def _write_score(result: EvaluationResult) -> None:
+def _write_score(result: EvaluationResult, cascade: CascadeReport) -> None:
     Path("score.json").write_text(
         json.dumps(
             {
+                "objective": "robust_score",
+                "robust_score": cascade.diagnostics.robust_score,
+                "candidate_status": cascade.diagnostics.candidate_status,
+                "gates_passed": cascade.diagnostics.gates_passed,
+                "gates_failed": list(cascade.diagnostics.gates_failed),
+                "promotion_ready": cascade.promotion_ready,
                 "net_pnl": result.net_pnl,
                 "mll_breached": result.mll_breached,
                 "total_trades": result.total_trades,
+                "median_fold_pnl": cascade.diagnostics.median_fold_pnl,
+                "worst_fold_pnl": cascade.diagnostics.worst_fold_pnl,
+                "min_fold_trades": cascade.diagnostics.min_fold_trades,
+                "best_day_share": cascade.diagnostics.best_day_share,
+                "remove_best_day_pnl": cascade.diagnostics.remove_best_day_pnl,
+                "topstep_pass_proxy": cascade.diagnostics.topstep_pass_proxy,
+                "slippage_stress": None if cascade.slippage is None else {
+                    "name": cascade.slippage.name,
+                    "net_pnl": cascade.slippage.net_pnl,
+                    "robust_score": cascade.slippage.robust_score,
+                    "gates_passed": cascade.slippage.gates_passed,
+                    "mll_breached": cascade.slippage.mll_breached,
+                    "total_trades": cascade.slippage.total_trades,
+                },
+                "neighborhood": [
+                    {
+                        "param": row.param,
+                        "value": row.value,
+                        "net_pnl": row.net_pnl,
+                        "robust_score": row.robust_score,
+                        "gates_passed": row.gates_passed,
+                        "min_fold_trades": row.min_fold_trades,
+                    }
+                    for row in cascade.neighborhood
+                ],
                 "symbols": {row.symbol: row.net_pnl for row in result.symbols},
             },
             indent=2,
@@ -473,12 +791,25 @@ def main() -> int:
     _write_config()
     env = _load_env()
     result, folds = evaluate_mes_folds(env)
-    _write_score(result)
+    cascade = run_cascade_validation(env, result, folds)
+    _write_score(result, cascade)
 
     print("---")
     print("validation:       mes_3_folds")
+    print("objective:        robust_score")
+    print(f"robust_score:     {cascade.diagnostics.robust_score:.2f}")
+    print(f"candidate_status: {cascade.diagnostics.candidate_status}")
+    print(f"gates_passed:     {'true' if cascade.diagnostics.gates_passed else 'false'}")
+    print("gates_failed:     " + (",".join(cascade.diagnostics.gates_failed) if cascade.diagnostics.gates_failed else "none"))
     print(f"net_pnl:          {result.net_pnl:.2f}")
     print(f"total_trades:     {result.total_trades}")
+    print(f"median_fold_pnl:  {cascade.diagnostics.median_fold_pnl:.2f}")
+    print(f"worst_fold_pnl:   {cascade.diagnostics.worst_fold_pnl:.2f}")
+    print(f"min_fold_trades:  {cascade.diagnostics.min_fold_trades}")
+    print(f"best_day_pnl:     {cascade.diagnostics.best_day_pnl:.2f}")
+    print(f"best_day_share:   {cascade.diagnostics.best_day_share * 100:.2f}%")
+    print(f"remove_best_day:  {cascade.diagnostics.remove_best_day_pnl:.2f}")
+    print(f"topstep_pass_px:  {cascade.diagnostics.topstep_pass_proxy * 100:.2f}%")
     for fold in folds:
         row = fold.result
         print(f"{fold.name}_window:   {fold.start} -> {fold.end}")
@@ -489,6 +820,20 @@ def main() -> int:
         trades, pnl = result.setup_perf[setup]
         print(f"{setup}_pnl:      {pnl:.2f}")
         print(f"{setup}_trades:   {trades}")
+    if cascade.slippage is None:
+        print("slippage_stress:  skipped")
+    else:
+        print(f"slippage_stress:  {'pass' if cascade.slippage.gates_passed else 'fail'}")
+        print(f"slippage_pnl:     {cascade.slippage.net_pnl:.2f}")
+        print(f"slippage_score:   {cascade.slippage.robust_score:.2f}")
+    if cascade.neighborhood:
+        for row in cascade.neighborhood:
+            print(f"neighbor_{row.value:.2f}_score: {row.robust_score:.2f}")
+            print(f"neighbor_{row.value:.2f}_pnl:   {row.net_pnl:.2f}")
+            print(f"neighbor_{row.value:.2f}_pass:  {'true' if row.gates_passed else 'false'}")
+    else:
+        print("neighborhood:     skipped")
+    print(f"promotion_ready:  {'true' if cascade.promotion_ready else 'false'}")
     print(f"mll_breached:     {'true' if result.mll_breached else 'false'}")
     print(f"total_seconds:    {time.time() - t0:.1f}")
     return 0
