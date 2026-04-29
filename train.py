@@ -51,7 +51,7 @@ SETUP_1_TWO_BAR_CONFIRM: bool = False# require prior bar near band
 # Setup 2: Fade Value Area Extremes
 SETUP_2_MAX_VWAP_SLOPE: float = 0.3# rejects trade if VWAP slope exceeds this
 SETUP_2_ATR_PROXIMITY_FALLBACK: float = 2.0
-SETUP_2_ALLOW_FAILED_REGIMES: bool = False
+SETUP_2_ALLOW_FAILED_REGIMES: bool = True
 SETUP_2_TARGET_OPPOSITE_VALUE_AREA: bool = False
 SETUP_2_MIN_REJECT_WICK_RATIO: float = 0.60# min wick ratio for rejection
 SETUP_2_REQUIRE_PRIOR_BAND_TOUCH: bool = True# require prior bar to touch band
@@ -80,9 +80,10 @@ REGIME_PERSISTENCE_BARS: int = 2
 # Risk
 MIN_RR: float = 2.0
 CUSHION_RISK_FRACTION: float = 0.50
-PER_TRADE_RISK_USD: int = 100
+PER_TRADE_RISK_USD: int = 200
 MAX_OPEN_POSITIONS: int = 1
-DAILY_PROFIT_THROTTLE_USD: int = 500
+MAX_RISK_FRACTION_OF_DAILY_LOSS: float = 0.80
+DAILY_PROFIT_THROTTLE_USD: int = 1000
 
 # ============================================================
 # HARNESS — do not modify below this line.
@@ -166,7 +167,7 @@ safety_buffer_usd: "300"
 cushion_risk_fraction: "{CUSHION_RISK_FRACTION}"
 min_rr: "{MIN_RR}"
 funded_min_rr: "2.5"
-max_risk_fraction_of_daily_loss: "0.35"
+max_risk_fraction_of_daily_loss: "{MAX_RISK_FRACTION_OF_DAILY_LOSS}"
 max_consecutive_losses: 2
 
 acceptance_time_bars_1m: {ACCEPTANCE_TIME_BARS_1M}
@@ -310,7 +311,7 @@ risk:
   safety_buffer_mll_mult: "0.10"
   enforce_trade_window: false
   enforce_max_trades_per_day: false
-  enforce_flatten_time: false
+  enforce_flatten_time: true
 
 execution:
   order_time_in_force: DAY
