@@ -108,10 +108,11 @@ _RESCUE_STEPS: list[dict[str, object]] = [
     # Step 4: Loosen Setup 1 confirm candle gates
     {"SETUP_1_MIN_BODY_RATIO": 0.0, "SETUP_1_MIN_CLOSE_RATIO": 0.0},
     # Step 5: Kill-shot — max signal volume, tight stops, wide gates
+    # NOTE: entry_zone_lower_sigma must be >0 (gt=0, not ge=0). Use 0.01 minimum.
     {"SETUP_3_MAX_TRADES_PER_DAY": 99,
      "STOP_DISTANCE_SETUP_1": 2.5, "STOP_DISTANCE_SETUP_2": 2.0,
      "STOP_DISTANCE_SETUP_3": 3.0, "STOP_DISTANCE_SETUP_4": 3.0,
-     "SETUP_1_ENTRY_ZONE_LOWER_SIGMA": 0.0, "SETUP_1_ENTRY_ZONE_UPPER_SIGMA": 3.0,
+     "SETUP_1_ENTRY_ZONE_LOWER_SIGMA": 0.01, "SETUP_1_ENTRY_ZONE_UPPER_SIGMA": 3.0,
      "SETUP_1_MIN_BODY_RATIO": 0.0, "SETUP_1_MIN_CLOSE_RATIO": 0.0},
 ]
 
@@ -837,6 +838,21 @@ def _has_config_error(folds: list[FoldResult]) -> bool:
     return False
 
 
+def _validate_config() -> bool:
+    """Check that the generated default.yaml passes Pydantic validation.
+
+    Returns False if the config cannot be loaded, which means the rescue
+    step produced values that violate field constraints (e.g. gt=0 violated
+    by 0.0, or ge=2.0 violated by 1.0).
+    """
+    try:
+        from vwap_wave.config import load_config
+        load_config(_CONFIG)
+        return True
+    except Exception:
+        return False
+
+
 def _apply_rescue_step(step: dict[str, object]) -> None:
     """Loosen gates by applying one rescue step to CONFIG globals."""
     for key, value in step.items():
@@ -881,6 +897,12 @@ def _run_viability_rescue(env: dict[str, str]) -> tuple[EvaluationResult, list[F
         _apply_rescue_step(step)
         _write_config()
         
+        # Guard: if the generated config is invalid, skip this step silently
+        if not _validate_config():
+            print(f"  [rescue] WARNING: generated config failed Pydantic validation — "
+                  f"step {step_idx+1} values may violate constraints. Skipping step.")
+            continue
+        
         result, folds = evaluate_mes_folds(env)
         steps_applied = step_idx + 1
         
@@ -888,6 +910,8 @@ def _run_viability_rescue(env: dict[str, str]) -> tuple[EvaluationResult, list[F
             print(f"  Viability: RESCUED! ({result.total_trades} trades after {steps_applied} step(s))")
             return result, folds, steps_applied
         
+        if _has_config_error(folds):
+            print(f"  [rescue] Step {step_idx+1} produced config error in backtest output")
         print(f"  Still dead ({result.total_trades} trades) — trying next step...")
     
     print(f"  Viability: FAILED — all {len(_RESCUE_STEPS)} rescue steps exhausted, still 0 trades")
