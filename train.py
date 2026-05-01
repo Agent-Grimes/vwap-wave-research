@@ -533,12 +533,13 @@ def _parse_setup(output: str, setup_id: str) -> tuple[int, float]:
 def _parse_combined(output: str) -> tuple[float, bool, int]:
     pnl = 0.0
     total_trades = 0
+    money_pattern = r"\$(-?[\d,]+(?:\.\d+)?)"
     for line in output.splitlines():
         if "  Net PnL:" in line:
-            m = re.search(r"\$(-?[\d.]+)", line)
+            m = re.search(money_pattern, line)
             if m:
-                pnl = float(m.group(1))
-        elif "  Simulated trades:" in line:
+                pnl = float(m.group(1).replace(",", ""))
+        elif "  Simulated trades:" in line or "  Nautilus trades:" in line:
             m = re.search(r"(\d+)", line)
             if m:
                 total_trades = int(m.group(1))
@@ -776,52 +777,90 @@ def evaluate_mes_folds(
     return aggregate, fold_results
 
 
-def _write_score(result: EvaluationResult, cascade: CascadeReport, rescue_steps: int = 0) -> None:
-    Path("score.json").write_text(
-        json.dumps(
+def _write_score(
+    result: EvaluationResult,
+    cascade: CascadeReport,
+    rescue_steps: int = 0,
+    folds: list[FoldResult] | None = None,
+    total_seconds: float | None = None,
+) -> None:
+    folds = folds or []
+    payload: dict[str, object] = {
+        "objective": "robust_score",
+        "backtest_status": "dead" if cascade.diagnostics.candidate_status == "dead" else cascade.diagnostics.candidate_status,
+        "rescue_steps": rescue_steps,
+        "robust_score": cascade.diagnostics.robust_score,
+        "candidate_status": cascade.diagnostics.candidate_status,
+        "gates_passed": cascade.diagnostics.gates_passed,
+        "gates_failed": list(cascade.diagnostics.gates_failed),
+        "promotion_ready": cascade.promotion_ready,
+        "net_pnl": result.net_pnl,
+        "mll_breached": result.mll_breached,
+        "total_trades": result.total_trades,
+        "median_fold_pnl": cascade.diagnostics.median_fold_pnl,
+        "worst_fold_pnl": cascade.diagnostics.worst_fold_pnl,
+        "min_fold_trades": cascade.diagnostics.min_fold_trades,
+        "best_day_pnl": cascade.diagnostics.best_day_pnl,
+        "best_day_share": cascade.diagnostics.best_day_share,
+        "remove_best_day_pnl": cascade.diagnostics.remove_best_day_pnl,
+        "topstep_pass_proxy": cascade.diagnostics.topstep_pass_proxy,
+        "slippage_stress": None if cascade.slippage is None else {
+            "name": cascade.slippage.name,
+            "net_pnl": cascade.slippage.net_pnl,
+            "robust_score": cascade.slippage.robust_score,
+            "gates_passed": cascade.slippage.gates_passed,
+            "mll_breached": cascade.slippage.mll_breached,
+            "total_trades": cascade.slippage.total_trades,
+        },
+        "neighborhood": [
             {
-                "objective": "robust_score",
-                "backtest_status": "dead" if cascade.diagnostics.candidate_status == "dead" else cascade.diagnostics.candidate_status,
-                "rescue_steps": rescue_steps,
-                "robust_score": cascade.diagnostics.robust_score,
-                "candidate_status": cascade.diagnostics.candidate_status,
-                "gates_passed": cascade.diagnostics.gates_passed,
-                "gates_failed": list(cascade.diagnostics.gates_failed),
-                "promotion_ready": cascade.promotion_ready,
-                "net_pnl": result.net_pnl,
-                "mll_breached": result.mll_breached,
-                "total_trades": result.total_trades,
-                "median_fold_pnl": cascade.diagnostics.median_fold_pnl,
-                "worst_fold_pnl": cascade.diagnostics.worst_fold_pnl,
-                "min_fold_trades": cascade.diagnostics.min_fold_trades,
-                "best_day_share": cascade.diagnostics.best_day_share,
-                "remove_best_day_pnl": cascade.diagnostics.remove_best_day_pnl,
-                "topstep_pass_proxy": cascade.diagnostics.topstep_pass_proxy,
-                "slippage_stress": None if cascade.slippage is None else {
-                    "name": cascade.slippage.name,
-                    "net_pnl": cascade.slippage.net_pnl,
-                    "robust_score": cascade.slippage.robust_score,
-                    "gates_passed": cascade.slippage.gates_passed,
-                    "mll_breached": cascade.slippage.mll_breached,
-                    "total_trades": cascade.slippage.total_trades,
-                },
-                "neighborhood": [
-                    {
-                        "param": row.param,
-                        "value": row.value,
-                        "net_pnl": row.net_pnl,
-                        "robust_score": row.robust_score,
-                        "gates_passed": row.gates_passed,
-                        "min_fold_trades": row.min_fold_trades,
-                    }
-                    for row in cascade.neighborhood
-                ],
-                "symbols": {row.symbol: row.net_pnl for row in result.symbols},
-            },
-            indent=2,
-        )
-        + "\n"
-    )
+                "param": row.param,
+                "value": row.value,
+                "net_pnl": row.net_pnl,
+                "robust_score": row.robust_score,
+                "gates_passed": row.gates_passed,
+                "min_fold_trades": row.min_fold_trades,
+            }
+            for row in cascade.neighborhood
+        ],
+        "symbols": {
+            row.symbol: {
+                "net_pnl": row.net_pnl,
+                "total_trades": row.total_trades,
+                "mll_breached": row.mll_breached,
+            }
+            for row in result.symbols
+        },
+        "folds": [
+            {
+                "name": fold.name,
+                "window": f"{fold.start} -> {fold.end}",
+                "start": fold.start,
+                "end": fold.end,
+                "net_pnl": fold.result.net_pnl,
+                "total_trades": fold.result.total_trades,
+                "mll_breached": fold.result.mll_breached,
+            }
+            for fold in folds
+        ],
+        "setups": {
+            setup: {"trades": trades, "net_pnl": pnl}
+            for setup, (trades, pnl) in result.setup_perf.items()
+        },
+        "total_seconds": total_seconds,
+    }
+
+    for fold in folds:
+        payload[f"{fold.name}_window"] = f"{fold.start} -> {fold.end}"
+        payload[f"{fold.name}_pnl"] = fold.result.net_pnl
+        payload[f"{fold.name}_trades"] = fold.result.total_trades
+        payload[f"{fold.name}_mll"] = fold.result.mll_breached
+
+    for setup, (trades, pnl) in result.setup_perf.items():
+        payload[f"{setup}_pnl"] = pnl
+        payload[f"{setup}_trades"] = trades
+
+    Path("score.json").write_text(json.dumps(payload, indent=2) + "\n")
 
 
 def _is_backtest_dead(result: EvaluationResult) -> bool:
@@ -949,7 +988,8 @@ def main() -> int:
         else:
             status_line = f"reject (gates: {','.join(cascade.diagnostics.gates_failed)})"
 
-    _write_score(result, cascade, rescue_steps)
+    elapsed = time.time() - t0
+    _write_score(result, cascade, rescue_steps, folds=folds, total_seconds=elapsed)
 
     # ── Output ─────────────────────────────────────────────────────
     print("---")
@@ -995,7 +1035,7 @@ def main() -> int:
         print("neighborhood:     skipped")
     print(f"promotion_ready:  {'true' if cascade.promotion_ready else 'false'}")
     print(f"mll_breached:     {'true' if result.mll_breached else 'false'}")
-    print(f"total_seconds:    {time.time() - t0:.1f}")
+    print(f"total_seconds:    {elapsed:.1f}")
     return 0
 
 

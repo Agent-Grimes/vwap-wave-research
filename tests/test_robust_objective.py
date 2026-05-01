@@ -103,6 +103,29 @@ def test_daily_pnl_parser_reads_backtest_report_block():
     assert train._parse_daily_pnl(output) == {"2026-04-01": 125.50, "2026-04-02": -25.25}
 
 
+def test_combined_parser_reads_nautilus_native_trade_count():
+    output = """
+======================================================================
+NAUTILUS NATIVE BACKTEST
+======================================================================
+  Net PnL:             $123.45
+  Nautilus trades:     7
+  MLL breached:        False
+"""
+
+    assert train._parse_combined(output) == (123.45, False, 7)
+
+
+def test_combined_parser_reads_comma_separated_money():
+    output = """
+  Net PnL:             $1,234.50
+  Nautilus trades:     12
+  MLL breached:        True
+"""
+
+    assert train._parse_combined(output) == (1234.50, True, 12)
+
+
 def test_stress_scenarios_only_run_after_stage1_pass(monkeypatch):
     sparse_folds = [
         _fold("fold_1", 100.0, 1),
@@ -147,8 +170,8 @@ def test_cascade_runs_slippage_and_neighborhood_for_stage1_pass(monkeypatch):
     assert report.slippage is not None
     assert report.slippage.gates_passed is True
     assert len(report.neighborhood) == 2
-    assert [row.value for row in report.neighborhood] == [3.5, 4.5]
+    assert [row.value for row in report.neighborhood] == [4.0, 5.0]
     assert report.promotion_ready is True
     assert calls[0] == {"extra_args": train._SLIPPAGE_STRESS_ARGS}
-    assert calls[1] == {"config_overrides": {"STOP_DISTANCE_SETUP_1": 3.5}}
-    assert calls[2] == {"config_overrides": {"STOP_DISTANCE_SETUP_1": 4.5}}
+    assert calls[1] == {"config_overrides": {"STOP_DISTANCE_SETUP_1": 4.0}}
+    assert calls[2] == {"config_overrides": {"STOP_DISTANCE_SETUP_1": 5.0}}
