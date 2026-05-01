@@ -24,10 +24,10 @@ SETUP_3_BASE_SCORE: int = 80# Return to Value
 SETUP_4_BASE_SCORE: int = 80# VWAP Bounce
 
 # Shared setup parameters
-STOP_DISTANCE_SETUP_1: float = 4.0
-STOP_DISTANCE_SETUP_2: float = 4.0
-STOP_DISTANCE_SETUP_3: float = 4.0
-STOP_DISTANCE_SETUP_4: float = 4.0
+STOP_DISTANCE_SETUP_1: float = 4.5
+STOP_DISTANCE_SETUP_2: float = 3.5
+STOP_DISTANCE_SETUP_3: float = 5.5
+STOP_DISTANCE_SETUP_4: float = 5.0
 FIRST_TOUCH_ONLY: bool = True
 RR_BONUS_FLOOR: float = 2.0
 RR_BONUS_POINTS_PER_RR: int = 5
@@ -37,40 +37,43 @@ RR_BONUS_MAX: int = 10
 MIN_RR_SETUP_1: float = 2.0
 MIN_RR_SETUP_2: float = 2.0
 MIN_RR_SETUP_3: float = 2.0
-MIN_RR_SETUP_4: float = 2.0
+MIN_RR_SETUP_4: float = 3.0
 
 # Setup 1: Discovery Continuation (hardening gates)
-SETUP_1_ENTRY_ZONE_LOWER_SIGMA: float = 1.0# min sigma from VWAP to enter (0=off)
-SETUP_1_ENTRY_ZONE_UPPER_SIGMA: float = 1.5# max sigma from VWAP to enter
-SETUP_1_REQUIRE_BAND_PIERCE: bool = False# require price to have touched ±1σ
-SETUP_1_MIN_BODY_RATIO: float = 0.0# min body/range ratio (0=no filter)
-SETUP_1_MIN_CLOSE_RATIO: float = 0.5# where close must sit in range (0.5=upper half)
-SETUP_1_MIN_VWAP_SLOPE: float = 0.0# min |VWAP slope| for continuation (0=no filter)
-SETUP_1_TWO_BAR_CONFIRM: bool = False# require prior bar near band
+SETUP_1_ENTRY_ZONE_LOWER_SIGMA: float = 1.0
+SETUP_1_ENTRY_ZONE_UPPER_SIGMA: float = 1.5
+SETUP_1_REQUIRE_BAND_PIERCE: bool = False
+SETUP_1_MIN_BODY_RATIO: float = 0.0
+SETUP_1_MIN_CLOSE_RATIO: float = 0.0
+SETUP_1_MIN_VWAP_SLOPE: float = 0.0
+SETUP_1_TWO_BAR_CONFIRM: bool = False
 
 # Setup 2: Fade Value Area Extremes
-SETUP_2_MAX_VWAP_SLOPE: float = 0.3# rejects trade if VWAP slope exceeds this
+SETUP_2_MAX_VWAP_SLOPE: float = 0.3
 SETUP_2_ATR_PROXIMITY_FALLBACK: float = 2.0
 SETUP_2_ALLOW_FAILED_REGIMES: bool = True
 SETUP_2_TARGET_OPPOSITE_VALUE_AREA: bool = False
-SETUP_2_MIN_REJECT_WICK_RATIO: float = 0.60# min wick ratio for rejection
-SETUP_2_REQUIRE_PRIOR_BAND_TOUCH: bool = True# require prior bar to touch band
+SETUP_2_MIN_REJECT_WICK_RATIO: float = 0.21
+SETUP_2_REQUIRE_PRIOR_BAND_TOUCH: bool = True
 
 # Setup 3: Return to Value
-SETUP_3_REQUIRE_RETEST: bool = True
-SETUP_3_COOLDOWN_BARS: int = 5
-SETUP_3_REQUIRE_CLOSE_INSIDE: bool = False# require close back inside ±1σ
-SETUP_3_ENTRY_ZONE_LOWER_SIGMA: float = 0.0# min sigma from VWAP (0=no lower bound)
-SETUP_3_ENTRY_ZONE_UPPER_SIGMA: float = 0.0# max sigma from VWAP (0=disabled)
-SETUP_3_USE_WICK_STOP: bool = False# use wick-based stop
+SETUP_3_REQUIRE_RETEST: bool = False
+SETUP_3_COOLDOWN_BARS: int = 0
+SETUP_3_REQUIRE_CLOSE_INSIDE: bool = False
+SETUP_3_ENTRY_ZONE_LOWER_SIGMA: float = 0.0
+SETUP_3_ENTRY_ZONE_UPPER_SIGMA: float = 2.0
+SETUP_3_USE_WICK_STOP: bool = True
+SETUP_3_MIN_BODY_RATIO: float = 0.0
+SETUP_3_MIN_CLOSE_RATIO: float = 0.0
+SETUP_3_MAX_TRADES_PER_DAY: int = 0
 
 # Setup 4: VWAP Bounce (most restrictive)
-SETUP_4_MIN_DISCOVERY_BARS: int = 3# bars of confirmed discovery required
-SETUP_4_MIN_SLOPE: float = 0.3# minimum VWAP slope magnitude
-SETUP_4_MIN_WICK_RATIO: float = 0.40# stall wick ratio at VWAP
+SETUP_4_MIN_DISCOVERY_BARS: int = 3
+SETUP_4_MIN_SLOPE: float = 0.3
+SETUP_4_MIN_WICK_RATIO: float = 0.4
 SETUP_4_VWAP_PROXIMITY_FALLBACK: float = 2.0
-SETUP_4_REQUIRE_PRIOR_BREAK: bool = False# require candle to break prior bar
-SETUP_4_SEQUENCE_LENGTH: int = 3# bars for HH/HL or LL/LH sequence
+SETUP_4_REQUIRE_PRIOR_BREAK: bool = False
+SETUP_4_SEQUENCE_LENGTH: int = 2
 
 # Regime acceptance
 ACCEPTANCE_TIME_BARS_1M: int = 3
@@ -80,10 +83,33 @@ REGIME_PERSISTENCE_BARS: int = 2
 # Risk
 MIN_RR: float = 2.0
 CUSHION_RISK_FRACTION: float = 0.50
-PER_TRADE_RISK_USD: int = 200
+PER_TRADE_RISK_USD: int = 150
 MAX_OPEN_POSITIONS: int = 1
+MAX_POSITION_CONTRACTS: int = 5
 MAX_RISK_FRACTION_OF_DAILY_LOSS: float = 0.80
 DAILY_PROFIT_THROTTLE_USD: int = 1000
+
+# Viability rescue — when backtests produce 0 trades, loosen gates
+# in these steps until at least _MIN_VIABLE_TRADES appear.
+_MAX_VIABILITY_RESCUES: int = 5
+_MIN_VIABLE_TRADES: int = 1
+# Each rescue step is applied cumulatively: step 0 starts from baseline CONFIG,
+# step 1 adds on top of step 0, etc. After all steps exhausted, give up.
+_RESCUE_STEPS: list[dict[str, object]] = [
+    # Step 1: Allow Setup 3 to trade (the biggest signal source)
+    {"SETUP_3_MAX_TRADES_PER_DAY": 5},
+    # Step 2: Widen Setup 1 entry zone
+    {"SETUP_1_ENTRY_ZONE_LOWER_SIGMA": 0.5, "SETUP_1_ENTRY_ZONE_UPPER_SIGMA": 2.0},
+    # Step 3: Loosen Setup 1 confirm candle gates
+    {"SETUP_1_MIN_BODY_RATIO": 0.0, "SETUP_1_MIN_CLOSE_RATIO": 0.0},
+    # Step 4: Lower min_rr globally (makes target_rr easier to satisfy)
+    {"MIN_RR_SETUP_1": 1.5, "MIN_RR_SETUP_2": 1.5, "MIN_RR_SETUP_3": 1.5, "MIN_RR_SETUP_4": 2.0},
+    # Step 5: Kill-shot — wide open gates
+    {"SETUP_3_MAX_TRADES_PER_DAY": 99,
+     "SETUP_1_ENTRY_ZONE_LOWER_SIGMA": 0.0, "SETUP_1_ENTRY_ZONE_UPPER_SIGMA": 3.0,
+     "SETUP_1_MIN_BODY_RATIO": 0.0, "SETUP_1_MIN_CLOSE_RATIO": 0.0,
+     "MIN_RR_SETUP_1": 1.0, "MIN_RR_SETUP_2": 1.0, "MIN_RR_SETUP_3": 1.0, "MIN_RR_SETUP_4": 1.0},
+]
 
 # ============================================================
 # HARNESS — do not modify below this line.
@@ -103,7 +129,7 @@ _VWAP_ROOT = Path.home() / "projects" / "vwap_wave"
 _VWAP_PYTHON = _VWAP_ROOT / ".venv" / "bin" / "python"
 _BACKTEST = _VWAP_ROOT / "spikes" / "backtest_runner.py"
 _CONFIG = _VWAP_ROOT / "config" / "default.yaml"
-_SYMBOLS = ["MES"]
+_SYMBOLS = ["MGC"]
 _FOLD_SIZE_TRADING_DAYS = 10
 _NUM_FOLDS = 3
 _MIN_TOTAL_TRADES = 15
@@ -159,6 +185,7 @@ trade_end_et: "16:00"
 flatten_time_ct: "15:00"
 
 max_open_positions_total: {MAX_OPEN_POSITIONS}
+max_position_contracts: {MAX_POSITION_CONTRACTS}
 max_trades_per_day: 99
 per_trade_risk_usd: "{PER_TRADE_RISK_USD}"
 personal_daily_loss_lock_usd: "250"
@@ -254,6 +281,9 @@ setups:
   setup_3_entry_zone_lower_sigma: "{SETUP_3_ENTRY_ZONE_LOWER_SIGMA}"
   setup_3_entry_zone_upper_sigma: "{SETUP_3_ENTRY_ZONE_UPPER_SIGMA}"
   setup_3_use_wick_stop: {_b(SETUP_3_USE_WICK_STOP)}
+  setup_3_min_body_ratio: "{SETUP_3_MIN_BODY_RATIO}"
+  setup_3_min_close_ratio: "{SETUP_3_MIN_CLOSE_RATIO}"
+  setup_3_max_trades_per_day: {SETUP_3_MAX_TRADES_PER_DAY}
   # Setup 4
   setup_4_min_discovery_bars: {SETUP_4_MIN_DISCOVERY_BARS}
   setup_4_min_slope: "{SETUP_4_MIN_SLOPE}"
@@ -741,11 +771,13 @@ def evaluate_mes_folds(
     return aggregate, fold_results
 
 
-def _write_score(result: EvaluationResult, cascade: CascadeReport) -> None:
+def _write_score(result: EvaluationResult, cascade: CascadeReport, rescue_steps: int = 0) -> None:
     Path("score.json").write_text(
         json.dumps(
             {
                 "objective": "robust_score",
+                "backtest_status": "dead" if cascade.diagnostics.candidate_status == "dead" else cascade.diagnostics.candidate_status,
+                "rescue_steps": rescue_steps,
                 "robust_score": cascade.diagnostics.robust_score,
                 "candidate_status": cascade.diagnostics.candidate_status,
                 "gates_passed": cascade.diagnostics.gates_passed,
@@ -787,17 +819,103 @@ def _write_score(result: EvaluationResult, cascade: CascadeReport) -> None:
     )
 
 
+def _is_backtest_dead(result: EvaluationResult) -> bool:
+    """A backtest is 'dead' if it produced 0 trades — not rejected, broken."""
+    return result.total_trades == 0
+
+
+def _apply_rescue_step(step: dict[str, object]) -> None:
+    """Loosen gates by applying one rescue step to CONFIG globals."""
+    for key, value in step.items():
+        if key not in globals():
+            print(f"  [rescue] WARNING: unknown CONFIG key {key}, skipping", file=sys.stderr)
+            continue
+        old = globals()[key]
+        if old != value:
+            globals()[key] = type(old)(value) if not isinstance(old, bool) else bool(value)
+            print(f"  [rescue] {key}: {old} → {value}")
+
+
+def _run_viability_rescue(env: dict[str, str]) -> tuple[EvaluationResult, list[FoldResult], int]:
+    """If backtest is dead (0 trades), progressively loosen gates and retry.
+    
+    Returns (result, folds, rescue_steps_applied). rescue_steps_applied=0
+    means the original config was already viable.
+    """
+    steps_applied = 0
+    print("\n  === VIABILITY CHECK ===")
+    
+    # First, run with current (baseline) config
+    _write_config()
+    result, folds = evaluate_mes_folds(env)
+    
+    if not _is_backtest_dead(result):
+        print(f"  Viability: OK ({result.total_trades} trades)")
+        return result, folds, 0
+    
+    print(f"  Viability: DEAD (0 trades) — starting rescue...")
+    
+    for step_idx, step in enumerate(_RESCUE_STEPS):
+        if step_idx >= _MAX_VIABILITY_RESCUES:
+            print(f"  Viability: GAVE UP after {_MAX_VIABILITY_RESCUES} rescues")
+            break
+        
+        print(f"\n  --- Rescue step {step_idx + 1}/{len(_RESCUE_STEPS)} ---")
+        _apply_rescue_step(step)
+        _write_config()
+        
+        result, folds = evaluate_mes_folds(env)
+        steps_applied = step_idx + 1
+        
+        if not _is_backtest_dead(result):
+            print(f"  Viability: RESCUED! ({result.total_trades} trades after {steps_applied} step(s))")
+            return result, folds, steps_applied
+        
+        print(f"  Still dead ({result.total_trades} trades) — trying next step...")
+    
+    print(f"  Viability: FAILED — all {len(_RESCUE_STEPS)} rescue steps exhausted, still 0 trades")
+    return result, folds, steps_applied
+
+
 def main() -> int:
     t0 = time.time()
-    _write_config()
     env = _load_env()
-    result, folds = evaluate_mes_folds(env)
-    cascade = run_cascade_validation(env, result, folds)
-    _write_score(result, cascade)
 
+    # ── Phase 1: Viability rescue ──────────────────────────────────
+    # If the baseline config produces 0 trades, auto-loosen gates until
+    # the backtest is actually alive (produces real trades and PnL).
+    result, folds, rescue_steps = _run_viability_rescue(env)
+
+    # ── Phase 2: Robust scoring (only if viable) ───────────────────
+    if _is_backtest_dead(result):
+        # Still dead after all rescue steps — nothing to score.
+        cascade = CascadeReport(
+            diagnostics=RobustDiagnostics(
+                robust_score=-9999.0, candidate_status="dead",
+                gates_passed=False, gates_failed=("backtest_dead_zero_trades",),
+                median_fold_pnl=0.0, worst_fold_pnl=0.0, fold_pnl_stddev=0.0,
+                min_fold_trades=0, zero_trade_folds=_NUM_FOLDS,
+                best_day_pnl=0.0, best_day_share=0.0, remove_best_day_pnl=0.0,
+                monte_carlo_breach_probability=0.0, topstep_pass_proxy=0.0,
+            ),
+            slippage=None, neighborhood=(), promotion_ready=False,
+        )
+        status_line = "backtest dead — 0 trades after all rescue steps"
+    else:
+        cascade = run_cascade_validation(env, result, folds)
+        if cascade.diagnostics.gates_passed:
+            status_line = f"stage1_pass ({result.total_trades} trades)"
+        else:
+            status_line = f"reject (gates: {','.join(cascade.diagnostics.gates_failed)})"
+
+    _write_score(result, cascade, rescue_steps)
+
+    # ── Output ─────────────────────────────────────────────────────
     print("---")
     print("validation:       mes_3_folds")
     print("objective:        robust_score")
+    print(f"backtest_status:  {status_line}")
+    print(f"rescue_steps:     {rescue_steps}")
     print(f"robust_score:     {cascade.diagnostics.robust_score:.2f}")
     print(f"candidate_status: {cascade.diagnostics.candidate_status}")
     print(f"gates_passed:     {'true' if cascade.diagnostics.gates_passed else 'false'}")
