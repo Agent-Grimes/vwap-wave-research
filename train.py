@@ -95,20 +95,24 @@ _MAX_VIABILITY_RESCUES: int = 5
 _MIN_VIABLE_TRADES: int = 1
 # Each rescue step is applied cumulatively: step 0 starts from baseline CONFIG,
 # step 1 adds on top of step 0, etc. After all steps exhausted, give up.
+# NOTE: MIN_RR has a Pydantic floor of 2.0 (contracts/events.py:685) — cannot go lower.
+# Rescue instead reduces stop distances to make the 2.0 RR gate easier to satisfy.
 _RESCUE_STEPS: list[dict[str, object]] = [
     # Step 1: Allow Setup 3 to trade (the biggest signal source)
     {"SETUP_3_MAX_TRADES_PER_DAY": 5},
-    # Step 2: Widen Setup 1 entry zone
+    # Step 2: Reduce stop distances — tighter stops = easier to find 2.0 RR targets
+    {"STOP_DISTANCE_SETUP_1": 3.5, "STOP_DISTANCE_SETUP_2": 3.0,
+     "STOP_DISTANCE_SETUP_3": 4.5, "STOP_DISTANCE_SETUP_4": 4.0},
+    # Step 3: Widen Setup 1 entry zone
     {"SETUP_1_ENTRY_ZONE_LOWER_SIGMA": 0.5, "SETUP_1_ENTRY_ZONE_UPPER_SIGMA": 2.0},
-    # Step 3: Loosen Setup 1 confirm candle gates
+    # Step 4: Loosen Setup 1 confirm candle gates
     {"SETUP_1_MIN_BODY_RATIO": 0.0, "SETUP_1_MIN_CLOSE_RATIO": 0.0},
-    # Step 4: Lower min_rr globally (makes target_rr easier to satisfy)
-    {"MIN_RR_SETUP_1": 1.5, "MIN_RR_SETUP_2": 1.5, "MIN_RR_SETUP_3": 1.5, "MIN_RR_SETUP_4": 2.0},
-    # Step 5: Kill-shot — wide open gates
+    # Step 5: Kill-shot — max signal volume, tight stops, wide gates
     {"SETUP_3_MAX_TRADES_PER_DAY": 99,
+     "STOP_DISTANCE_SETUP_1": 2.5, "STOP_DISTANCE_SETUP_2": 2.0,
+     "STOP_DISTANCE_SETUP_3": 3.0, "STOP_DISTANCE_SETUP_4": 3.0,
      "SETUP_1_ENTRY_ZONE_LOWER_SIGMA": 0.0, "SETUP_1_ENTRY_ZONE_UPPER_SIGMA": 3.0,
-     "SETUP_1_MIN_BODY_RATIO": 0.0, "SETUP_1_MIN_CLOSE_RATIO": 0.0,
-     "MIN_RR_SETUP_1": 1.0, "MIN_RR_SETUP_2": 1.0, "MIN_RR_SETUP_3": 1.0, "MIN_RR_SETUP_4": 1.0},
+     "SETUP_1_MIN_BODY_RATIO": 0.0, "SETUP_1_MIN_CLOSE_RATIO": 0.0},
 ]
 
 # ============================================================
@@ -824,6 +828,15 @@ def _is_backtest_dead(result: EvaluationResult) -> bool:
     return result.total_trades == 0
 
 
+def _has_config_error(folds: list[FoldResult]) -> bool:
+    """Check if any fold output contains a Pydantic/config validation error."""
+    for fold in folds:
+        out = fold.result.output
+        if "ValidationError" in out or "pydantic_core" in out or "greater_than_equal" in out:
+            return True
+    return False
+
+
 def _apply_rescue_step(step: dict[str, object]) -> None:
     """Loosen gates by applying one rescue step to CONFIG globals."""
     for key, value in step.items():
@@ -853,7 +866,11 @@ def _run_viability_rescue(env: dict[str, str]) -> tuple[EvaluationResult, list[F
         print(f"  Viability: OK ({result.total_trades} trades)")
         return result, folds, 0
     
-    print(f"  Viability: DEAD (0 trades) — starting rescue...")
+    # Distinguish crash from genuine 0-trade
+    if _has_config_error(folds):
+        print(f"  Viability: CRASH (config validation error) — rescue may help")
+    else:
+        print(f"  Viability: DEAD (0 trades) — starting rescue...")
     
     for step_idx, step in enumerate(_RESCUE_STEPS):
         if step_idx >= _MAX_VIABILITY_RESCUES:
