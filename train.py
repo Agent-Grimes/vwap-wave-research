@@ -36,7 +36,7 @@ RR_BONUS_MAX: int = 10
 # Per-setup min RR (floor for each setup; global MIN_RR is the risk-engine floor)
 MIN_RR_SETUP_1: float = 2.0
 MIN_RR_SETUP_2: float = 2.5
-MIN_RR_SETUP_3: float = 2.5
+MIN_RR_SETUP_3: float = 3.0
 MIN_RR_SETUP_4: float = 2.0
 
 # Setup 1: Discovery Continuation (hardening gates)
