@@ -32,7 +32,7 @@ SETUP_3_ENABLED: bool = False
 SETUP_4_ENABLED: bool = False
 
 # Shared setup parameters
-STOP_DISTANCE_SETUP_1: float = 6.0
+STOP_DISTANCE_SETUP_1: float = 4.5
 STOP_DISTANCE_SETUP_2: float = 5.0
 STOP_DISTANCE_SETUP_3: float = 4.5
 STOP_DISTANCE_SETUP_4: float = 4.0
