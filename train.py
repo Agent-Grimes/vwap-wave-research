@@ -57,8 +57,8 @@ SETUP_1_ENTRY_ZONE_LOWER_SIGMA: float = 0.92
 SETUP_1_ENTRY_ZONE_UPPER_SIGMA: float = 1.08
 SETUP_1_REQUIRE_BAND_PIERCE: bool = False
 SETUP_1_MIN_BODY_RATIO: float = 0.0
-SETUP_1_MIN_CLOSE_RATIO: float = 0.0
-SETUP_1_MIN_VWAP_SLOPE: float = 0.15
+SETUP_1_MIN_CLOSE_RATIO: float = 0.3
+SETUP_1_MIN_VWAP_SLOPE: float = 0.0
 SETUP_1_TWO_BAR_CONFIRM: bool = False
 
 # ── Setup 2: Fade Value Area Extremes ──────────────────────────
