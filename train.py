@@ -35,13 +35,13 @@ SETUP_4_BASE_SCORE: int = 80   # VWAP Bounce
 SETUP_EVALUATION_PRIORITY: list[str] = ["setup_2", "setup_3", "setup_1", "setup_4"]
 
 # ── Per-Setup Stop Distances (points) ──────────────────────────
-STOP_DISTANCE_SETUP_1: float = 6.5
+STOP_DISTANCE_SETUP_1: float = 7.0
 STOP_DISTANCE_SETUP_2: float = 5.0
 STOP_DISTANCE_SETUP_3: float = 4.5
 STOP_DISTANCE_SETUP_4: float = 4.0
 
 # ── Per-Setup Min R:R ──────────────────────────────────────────
-MIN_RR_SETUP_1: float = 2.0
+MIN_RR_SETUP_1: float = 2.5
 MIN_RR_SETUP_2: float = 2.5
 MIN_RR_SETUP_3: float = 3.0
 MIN_RR_SETUP_4: float = 2.0
