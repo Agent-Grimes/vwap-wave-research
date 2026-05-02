@@ -25,7 +25,7 @@ SETUP_4_BASE_SCORE: int = 80# VWAP Bounce
 
 # Shared setup parameters
 STOP_DISTANCE_SETUP_1: float = 6.0
-STOP_DISTANCE_SETUP_2: float = 4.0
+STOP_DISTANCE_SETUP_2: float = 5.0
 STOP_DISTANCE_SETUP_3: float = 5.5
 STOP_DISTANCE_SETUP_4: float = 4.0
 FIRST_TOUCH_ONLY: bool = True
@@ -49,7 +49,7 @@ SETUP_1_MIN_VWAP_SLOPE: float = 0.0
 SETUP_1_TWO_BAR_CONFIRM: bool = False
 
 # Setup 2: Fade Value Area Extremes
-SETUP_2_MAX_VWAP_SLOPE: float = 0.3
+SETUP_2_MAX_VWAP_SLOPE: float = 0.2
 SETUP_2_ATR_PROXIMITY_FALLBACK: float = 2.0
 SETUP_2_ALLOW_FAILED_REGIMES: bool = True
 SETUP_2_TARGET_OPPOSITE_VALUE_AREA: bool = False
