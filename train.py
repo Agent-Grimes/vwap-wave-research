@@ -53,8 +53,8 @@ RR_BONUS_POINTS_PER_RR: int = 5
 RR_BONUS_MAX: int = 10
 
 # ── Setup 1: Discovery Continuation ────────────────────────────
-SETUP_1_ENTRY_ZONE_LOWER_SIGMA: float = 0.9
-SETUP_1_ENTRY_ZONE_UPPER_SIGMA: float = 1.1
+SETUP_1_ENTRY_ZONE_LOWER_SIGMA: float = 0.92
+SETUP_1_ENTRY_ZONE_UPPER_SIGMA: float = 1.08
 SETUP_1_REQUIRE_BAND_PIERCE: bool = False
 SETUP_1_MIN_BODY_RATIO: float = 0.0
 SETUP_1_MIN_CLOSE_RATIO: float = 0.0
@@ -93,6 +93,7 @@ MIN_RR: float = 2.0                    # Risk-engine floor R:R
 CUSHION_RISK_FRACTION: float = 0.50    # Fraction of account equity reserved as cushion
 PER_TRADE_RISK_USD: int = 150          # Dollar risk per trade
 DAILY_PROFIT_THROTTLE_USD: int = 500   # Lock trading after daily profit target hit
+FLATTEN_ON_PROFIT_THROTTLE: bool = True  # Close all positions when profit throttle triggers
 PERSONAL_DAILY_LOSS_LOCK_USD: int = 200  # Hard daily loss stop
 SAFETY_BUFFER_USD: int = 300           # Extra buffer on top of loss lock
 FUNDED_MIN_RR: float = 2.5             # Min R:R for funded accounts (stricter)
@@ -303,6 +304,7 @@ max_trades_per_day: {MAX_TRADES_PER_DAY}
 per_trade_risk_usd: "{PER_TRADE_RISK_USD}"
 personal_daily_loss_lock_usd: "{PERSONAL_DAILY_LOSS_LOCK_USD}"
 daily_profit_throttle_usd: "{DAILY_PROFIT_THROTTLE_USD}"
+flatten_on_profit_throttle: {_b(FLATTEN_ON_PROFIT_THROTTLE)}
 safety_buffer_usd: "{SAFETY_BUFFER_USD}"
 cushion_risk_fraction: "{CUSHION_RISK_FRACTION}"
 min_rr: "{MIN_RR}"
