@@ -40,8 +40,8 @@ MIN_RR_SETUP_3: float = 2.5
 MIN_RR_SETUP_4: float = 2.0
 
 # Setup 1: Discovery Continuation (hardening gates)
-SETUP_1_ENTRY_ZONE_LOWER_SIGMA: float = 1.0
-SETUP_1_ENTRY_ZONE_UPPER_SIGMA: float = 1.5
+SETUP_1_ENTRY_ZONE_LOWER_SIGMA: float = 0.9
+SETUP_1_ENTRY_ZONE_UPPER_SIGMA: float = 1.1
 SETUP_1_REQUIRE_BAND_PIERCE: bool = False
 SETUP_1_MIN_BODY_RATIO: float = 0.0
 SETUP_1_MIN_CLOSE_RATIO: float = 0.0
