@@ -53,13 +53,13 @@ RR_BONUS_POINTS_PER_RR: int = 5
 RR_BONUS_MAX: int = 10
 
 # ── Setup 1: Discovery Continuation ────────────────────────────
-SETUP_1_ENTRY_ZONE_LOWER_SIGMA: float = 0.92
-SETUP_1_ENTRY_ZONE_UPPER_SIGMA: float = 1.08
+SETUP_1_ENTRY_ZONE_LOWER_SIGMA: float = 0.93
+SETUP_1_ENTRY_ZONE_UPPER_SIGMA: float = 1.07
 SETUP_1_REQUIRE_BAND_PIERCE: bool = False
-SETUP_1_MIN_BODY_RATIO: float = 0.3
+SETUP_1_MIN_BODY_RATIO: float = 0.0
 SETUP_1_MIN_CLOSE_RATIO: float = 0.0
 SETUP_1_MIN_VWAP_SLOPE: float = 0.0
-SETUP_1_TWO_BAR_CONFIRM: bool = False
+SETUP_1_TWO_BAR_CONFIRM: bool = True
 
 # ── Setup 2: Fade Value Area Extremes ──────────────────────────
 SETUP_2_MAX_VWAP_SLOPE: float = 0.2
