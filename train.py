@@ -35,7 +35,7 @@ SETUP_4_BASE_SCORE: int = 80   # VWAP Bounce
 SETUP_EVALUATION_PRIORITY: list[str] = ["setup_2", "setup_3", "setup_1", "setup_4"]
 
 # ── Per-Setup Stop Distances (points) ──────────────────────────
-STOP_DISTANCE_SETUP_1: float = 7.0
+STOP_DISTANCE_SETUP_1: float = 6.5
 STOP_DISTANCE_SETUP_2: float = 5.0
 STOP_DISTANCE_SETUP_3: float = 4.5
 STOP_DISTANCE_SETUP_4: float = 4.0
@@ -53,8 +53,8 @@ RR_BONUS_POINTS_PER_RR: int = 5
 RR_BONUS_MAX: int = 10
 
 # ── Setup 1: Discovery Continuation ────────────────────────────
-SETUP_1_ENTRY_ZONE_LOWER_SIGMA: float = 0.92
-SETUP_1_ENTRY_ZONE_UPPER_SIGMA: float = 1.08
+SETUP_1_ENTRY_ZONE_LOWER_SIGMA: float = 0.93
+SETUP_1_ENTRY_ZONE_UPPER_SIGMA: float = 1.07
 SETUP_1_REQUIRE_BAND_PIERCE: bool = False
 SETUP_1_MIN_BODY_RATIO: float = 0.0
 SETUP_1_MIN_CLOSE_RATIO: float = 0.0
@@ -94,7 +94,7 @@ CUSHION_RISK_FRACTION: float = 0.50    # Fraction of account equity reserved as 
 PER_TRADE_RISK_USD: int = 150          # Dollar risk per trade
 DAILY_PROFIT_THROTTLE_USD: int = 500   # Lock trading after daily profit target hit
 FLATTEN_ON_PROFIT_THROTTLE: bool = True  # Close all positions when profit throttle triggers
-PERSONAL_DAILY_LOSS_LOCK_USD: int = 150  # Hard daily loss stop
+PERSONAL_DAILY_LOSS_LOCK_USD: int = 200  # Hard daily loss stop
 SAFETY_BUFFER_USD: int = 300           # Extra buffer on top of loss lock
 FUNDED_MIN_RR: float = 2.5             # Min R:R for funded accounts (stricter)
 MAX_CONSECUTIVE_LOSSES: int = 2        # Stop after N consecutive losing trades
