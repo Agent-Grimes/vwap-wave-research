@@ -23,6 +23,14 @@ SETUP_2_BASE_SCORE: int = 85# Fade Value Area Extremes
 SETUP_3_BASE_SCORE: int = 80# Return to Value
 SETUP_4_BASE_SCORE: int = 80# VWAP Bounce
 
+# Per-setup enablement — disable losing setups to prevent MLL breaches.
+# S1 (Discovery Continuation) is the profit engine (+$1,465 on 57 trades).
+# S2/S3/S4 are suppressed because they drag combined PnL and cause MLL breaches.
+SETUP_1_ENABLED: bool = True
+SETUP_2_ENABLED: bool = False
+SETUP_3_ENABLED: bool = False
+SETUP_4_ENABLED: bool = False
+
 # Shared setup parameters
 STOP_DISTANCE_SETUP_1: float = 6.0
 STOP_DISTANCE_SETUP_2: float = 5.0
@@ -40,12 +48,12 @@ MIN_RR_SETUP_3: float = 3.0
 MIN_RR_SETUP_4: float = 2.0
 
 # Setup 1: Discovery Continuation (hardening gates)
-SETUP_1_ENTRY_ZONE_LOWER_SIGMA: float = 0.95
-SETUP_1_ENTRY_ZONE_UPPER_SIGMA: float = 1.05
+SETUP_1_ENTRY_ZONE_LOWER_SIGMA: float = 0.9
+SETUP_1_ENTRY_ZONE_UPPER_SIGMA: float = 1.1
 SETUP_1_REQUIRE_BAND_PIERCE: bool = False
 SETUP_1_MIN_BODY_RATIO: float = 0.0
 SETUP_1_MIN_CLOSE_RATIO: float = 0.0
-SETUP_1_MIN_VWAP_SLOPE: float = 0.1
+SETUP_1_MIN_VWAP_SLOPE: float = 0.0
 SETUP_1_TWO_BAR_CONFIRM: bool = False
 
 # Setup 2: Fade Value Area Extremes
@@ -83,7 +91,7 @@ REGIME_PERSISTENCE_BARS: int = 2
 # Risk
 MIN_RR: float = 2.0
 CUSHION_RISK_FRACTION: float = 0.50
-PER_TRADE_RISK_USD: int = 75
+PER_TRADE_RISK_USD: int = 150
 MAX_OPEN_POSITIONS: int = 1
 MAX_POSITION_CONTRACTS: int = 5
 MAX_RISK_FRACTION_OF_DAILY_LOSS: float = 0.80
@@ -214,10 +222,10 @@ slippage_reserve_usd: "10"
 fees_reserve_usd: "5"
 
 setup_enabled:
-  setup_1: true
-  setup_2: true
-  setup_3: true
-  setup_4: true
+  setup_1: {_b(SETUP_1_ENABLED)}
+  setup_2: {_b(SETUP_2_ENABLED)}
+  setup_3: {_b(SETUP_3_ENABLED)}
+  setup_4: {_b(SETUP_4_ENABLED)}
 
 news_filter_enabled: true
 news_block_windows:
@@ -242,10 +250,10 @@ strategy:
 
 setups:
   enabled:
-    setup_1: true
-    setup_2: true
-    setup_3: true
-    setup_4: true
+    setup_1: {_b(SETUP_1_ENABLED)}
+    setup_2: {_b(SETUP_2_ENABLED)}
+    setup_3: {_b(SETUP_3_ENABLED)}
+    setup_4: {_b(SETUP_4_ENABLED)}
   evaluation_priority: [setup_2, setup_3, setup_1, setup_4]
   stop_distance_points_setup_1: "{STOP_DISTANCE_SETUP_1}"
   stop_distance_points_setup_2: "{STOP_DISTANCE_SETUP_2}"
