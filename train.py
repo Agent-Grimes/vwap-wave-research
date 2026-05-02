@@ -24,10 +24,10 @@ SETUP_3_BASE_SCORE: int = 80# Return to Value
 SETUP_4_BASE_SCORE: int = 80# VWAP Bounce
 
 # Shared setup parameters
-STOP_DISTANCE_SETUP_1: float = 4.5
-STOP_DISTANCE_SETUP_2: float = 3.5
+STOP_DISTANCE_SETUP_1: float = 4.0
+STOP_DISTANCE_SETUP_2: float = 4.0
 STOP_DISTANCE_SETUP_3: float = 5.5
-STOP_DISTANCE_SETUP_4: float = 5.0
+STOP_DISTANCE_SETUP_4: float = 4.0
 FIRST_TOUCH_ONLY: bool = True
 RR_BONUS_FLOOR: float = 2.0
 RR_BONUS_POINTS_PER_RR: int = 5
@@ -37,7 +37,7 @@ RR_BONUS_MAX: int = 10
 MIN_RR_SETUP_1: float = 2.0
 MIN_RR_SETUP_2: float = 2.0
 MIN_RR_SETUP_3: float = 2.0
-MIN_RR_SETUP_4: float = 3.0
+MIN_RR_SETUP_4: float = 2.0
 
 # Setup 1: Discovery Continuation (hardening gates)
 SETUP_1_ENTRY_ZONE_LOWER_SIGMA: float = 1.0
@@ -57,15 +57,15 @@ SETUP_2_MIN_REJECT_WICK_RATIO: float = 0.21
 SETUP_2_REQUIRE_PRIOR_BAND_TOUCH: bool = True
 
 # Setup 3: Return to Value
-SETUP_3_REQUIRE_RETEST: bool = False
+SETUP_3_REQUIRE_RETEST: bool = True
 SETUP_3_COOLDOWN_BARS: int = 0
-SETUP_3_REQUIRE_CLOSE_INSIDE: bool = False
+SETUP_3_REQUIRE_CLOSE_INSIDE: bool = True
 SETUP_3_ENTRY_ZONE_LOWER_SIGMA: float = 0.0
 SETUP_3_ENTRY_ZONE_UPPER_SIGMA: float = 2.0
 SETUP_3_USE_WICK_STOP: bool = True
 SETUP_3_MIN_BODY_RATIO: float = 0.0
 SETUP_3_MIN_CLOSE_RATIO: float = 0.0
-SETUP_3_MAX_TRADES_PER_DAY: int = 0
+SETUP_3_MAX_TRADES_PER_DAY: int = 5
 
 # Setup 4: VWAP Bounce (most restrictive)
 SETUP_4_MIN_DISCOVERY_BARS: int = 3
@@ -87,7 +87,7 @@ PER_TRADE_RISK_USD: int = 150
 MAX_OPEN_POSITIONS: int = 1
 MAX_POSITION_CONTRACTS: int = 5
 MAX_RISK_FRACTION_OF_DAILY_LOSS: float = 0.80
-DAILY_PROFIT_THROTTLE_USD: int = 1000
+DAILY_PROFIT_THROTTLE_USD: int = 500
 
 # Viability rescue — when backtests produce 0 trades, loosen gates
 # in these steps until at least _MIN_VIABLE_TRADES appear.
@@ -193,7 +193,7 @@ max_open_positions_total: {MAX_OPEN_POSITIONS}
 max_position_contracts: {MAX_POSITION_CONTRACTS}
 max_trades_per_day: 99
 per_trade_risk_usd: "{PER_TRADE_RISK_USD}"
-personal_daily_loss_lock_usd: "250"
+personal_daily_loss_lock_usd: "200"
 daily_profit_throttle_usd: "{DAILY_PROFIT_THROTTLE_USD}"
 safety_buffer_usd: "300"
 cushion_risk_fraction: "{CUSHION_RISK_FRACTION}"
