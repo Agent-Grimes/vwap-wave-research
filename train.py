@@ -14,40 +14,45 @@ from __future__ import annotations
 
 # ============================================================
 # CONFIG — agent modifies this section.
-# All defaults match ~/projects/vwap_wave/config/default.yaml.
+# Every configurable value that flows into default.yaml lives here.
+# No hardcoded literals in the template below the HARNESS line.
 # ============================================================
 
-# Setup scores: minimum signal score required to take a trade.
-SETUP_1_BASE_SCORE: int = 80# Discovery Continuation
-SETUP_2_BASE_SCORE: int = 85# Fade Value Area Extremes
-SETUP_3_BASE_SCORE: int = 80# Return to Value
-SETUP_4_BASE_SCORE: int = 80# VWAP Bounce
-
-# Per-setup enablement — disable losing setups to prevent MLL breaches.
-# S1 (Discovery Continuation) is the profit engine (+$1,465 on 57 trades).
-# S2/S3/S4 are suppressed because they drag combined PnL and cause MLL breaches.
+# ── Setup Enablement ───────────────────────────────────────────
 SETUP_1_ENABLED: bool = True
 SETUP_2_ENABLED: bool = False
 SETUP_3_ENABLED: bool = False
 SETUP_4_ENABLED: bool = False
 
-# Shared setup parameters
+# ── Setup Base Scores ──────────────────────────────────────────
+SETUP_1_BASE_SCORE: int = 80   # Discovery Continuation
+SETUP_2_BASE_SCORE: int = 85   # Fade Value Area Extremes
+SETUP_3_BASE_SCORE: int = 80   # Return to Value
+SETUP_4_BASE_SCORE: int = 80   # VWAP Bounce
+
+# ── Evaluation Priority ────────────────────────────────────────
+# Order setups are checked; first triggered wins.
+SETUP_EVALUATION_PRIORITY: list[str] = ["setup_2", "setup_3", "setup_1", "setup_4"]
+
+# ── Per-Setup Stop Distances (points) ──────────────────────────
 STOP_DISTANCE_SETUP_1: float = 4.5
 STOP_DISTANCE_SETUP_2: float = 5.0
 STOP_DISTANCE_SETUP_3: float = 4.5
 STOP_DISTANCE_SETUP_4: float = 4.0
-FIRST_TOUCH_ONLY: bool = True
-RR_BONUS_FLOOR: float = 2.0
-RR_BONUS_POINTS_PER_RR: int = 5
-RR_BONUS_MAX: int = 10
 
-# Per-setup min RR (floor for each setup; global MIN_RR is the risk-engine floor)
+# ── Per-Setup Min R:R ──────────────────────────────────────────
 MIN_RR_SETUP_1: float = 2.0
 MIN_RR_SETUP_2: float = 2.5
 MIN_RR_SETUP_3: float = 3.0
 MIN_RR_SETUP_4: float = 2.0
 
-# Setup 1: Discovery Continuation (hardening gates)
+# ── Shared Setup Parameters ────────────────────────────────────
+FIRST_TOUCH_ONLY: bool = True
+RR_BONUS_FLOOR: float = 2.0
+RR_BONUS_POINTS_PER_RR: int = 5
+RR_BONUS_MAX: int = 10
+
+# ── Setup 1: Discovery Continuation ────────────────────────────
 SETUP_1_ENTRY_ZONE_LOWER_SIGMA: float = 0.9
 SETUP_1_ENTRY_ZONE_UPPER_SIGMA: float = 1.1
 SETUP_1_REQUIRE_BAND_PIERCE: bool = False
@@ -56,7 +61,7 @@ SETUP_1_MIN_CLOSE_RATIO: float = 0.0
 SETUP_1_MIN_VWAP_SLOPE: float = 0.0
 SETUP_1_TWO_BAR_CONFIRM: bool = False
 
-# Setup 2: Fade Value Area Extremes
+# ── Setup 2: Fade Value Area Extremes ──────────────────────────
 SETUP_2_MAX_VWAP_SLOPE: float = 0.2
 SETUP_2_ATR_PROXIMITY_FALLBACK: float = 2.0
 SETUP_2_ALLOW_FAILED_REGIMES: bool = False
@@ -64,7 +69,7 @@ SETUP_2_TARGET_OPPOSITE_VALUE_AREA: bool = False
 SETUP_2_MIN_REJECT_WICK_RATIO: float = 0.21
 SETUP_2_REQUIRE_PRIOR_BAND_TOUCH: bool = True
 
-# Setup 3: Return to Value
+# ── Setup 3: Return to Value ───────────────────────────────────
 SETUP_3_REQUIRE_RETEST: bool = False
 SETUP_3_COOLDOWN_BARS: int = 0
 SETUP_3_REQUIRE_CLOSE_INSIDE: bool = True
@@ -75,7 +80,7 @@ SETUP_3_MIN_BODY_RATIO: float = 0.0
 SETUP_3_MIN_CLOSE_RATIO: float = 0.0
 SETUP_3_MAX_TRADES_PER_DAY: int = 5
 
-# Setup 4: VWAP Bounce (most restrictive)
+# ── Setup 4: VWAP Bounce ───────────────────────────────────────
 SETUP_4_MIN_DISCOVERY_BARS: int = 3
 SETUP_4_MIN_SLOPE: float = 0.3
 SETUP_4_MIN_WICK_RATIO: float = 0.4
@@ -83,22 +88,117 @@ SETUP_4_VWAP_PROXIMITY_FALLBACK: float = 2.0
 SETUP_4_REQUIRE_PRIOR_BREAK: bool = False
 SETUP_4_SEQUENCE_LENGTH: int = 2
 
-# Regime acceptance
-ACCEPTANCE_TIME_BARS_1M: int = 3
-ACCEPTANCE_DISTANCE_ATR_MULT: float = 0.30
-REGIME_PERSISTENCE_BARS: int = 2
-
-# Risk
-MIN_RR: float = 2.0
-CUSHION_RISK_FRACTION: float = 0.50
-PER_TRADE_RISK_USD: int = 150
+# ── Risk Management (active tuning targets) ────────────────────
+MIN_RR: float = 2.0                    # Risk-engine floor R:R
+CUSHION_RISK_FRACTION: float = 0.50    # Fraction of account equity reserved as cushion
+PER_TRADE_RISK_USD: int = 150          # Dollar risk per trade
+DAILY_PROFIT_THROTTLE_USD: int = 500   # Lock trading after daily profit target hit
+PERSONAL_DAILY_LOSS_LOCK_USD: int = 200  # Hard daily loss stop
+SAFETY_BUFFER_USD: int = 300           # Extra buffer on top of loss lock
+FUNDED_MIN_RR: float = 2.5             # Min R:R for funded accounts (stricter)
+MAX_CONSECUTIVE_LOSSES: int = 2        # Stop after N consecutive losing trades
+MAX_TRADES_PER_DAY: int = 99           # Global daily trade cap (per-instrument)
 MAX_OPEN_POSITIONS: int = 1
 MAX_POSITION_CONTRACTS: int = 5
 MAX_RISK_FRACTION_OF_DAILY_LOSS: float = 0.80
-DAILY_PROFIT_THROTTLE_USD: int = 500
 
-# Viability rescue — when backtests produce 0 trades, loosen gates
-# in these steps until at least _MIN_VIABLE_TRADES appear.
+# ── Stop / Slippage Buffers (rarely tuned) ─────────────────────
+STOP_BUFFER_ATR_MULT: float = 0.10     # Extra padding on stop distance as ATR fraction
+MAX_SLIPPAGE_TICKS: int = 2            # Max ticks of slippage per execution
+SLIPPAGE_RESERVE_USD: int = 10         # Dollar reserve for slippage
+FEES_RESERVE_USD: int = 5              # Dollar reserve for exchange fees
+
+# ── Session / Scheduling ───────────────────────────────────────
+TRADE_START_ET: str = "09:30"          # Eastern time session start
+TRADE_END_ET: str = "16:00"            # Eastern time session end
+FLATTEN_TIME_CT: str = "15:00"         # Chicago time forced flatten
+TIMEZONE_TRADING: str = "America/New_York"
+TIMEZONE_FLATTEN: str = "America/Chicago"
+
+# ── News Filter ────────────────────────────────────────────────
+NEWS_FILTER_ENABLED: bool = True       # Block trading during high-impact news
+
+# ── Strategy / Instrument (rarely tuned) ───────────────────────
+STRATEGY_SYMBOL: str = "MES"
+STRATEGY_NAUTILUS_INSTRUMENT_ID: str = "MESM6.SIM"
+STRATEGY_BAR_TIMEFRAME: str = "1m"
+STRATEGY_BAR_AGGREGATION_MINUTES: int = 1
+STRATEGY_SIGNAL_EXPIRY_MINUTES: int = 1
+STRATEGY_RECENT_BAR_WINDOW: int = 10
+
+# ── Account / Environment ──────────────────────────────────────
+EXECUTION_MODE: str = "signal_only"    # signal_only | auto | paper
+ACCOUNT_TYPE: str = "combine"          # combine | funded
+ACCOUNT_SIZE: str = "50K"
+ENABLED_INSTRUMENTS: list[str] = ["MES", "MNQ", "MGC"]
+ALLOW_MINIS: bool = False
+COMPLIANCE_CONFIRMED: bool = False
+LIVE_TRADING: bool = False
+
+# ── CVD / Orderflow (rarely tuned) ─────────────────────────────
+FAKE_CVD_FROM_CANDLES: bool = False    # Use candle-derived CVD when real CVD unavailable
+USE_CVD_IF_AVAILABLE: bool = True
+VOLUME_CLIMAX_MULT: float = 1.25       # Volume climax detection multiplier
+
+# ── Regime / Acceptance ────────────────────────────────────────
+ACCEPTANCE_TIME_BARS_1M: int = 3       # Bars for 1m discovery acceptance
+ACCEPTANCE_TIME_BARS_5M: int = 1       # Bars for 5m discovery acceptance
+ACCEPTANCE_DISTANCE_ATR_MULT: float = 0.30
+REGIME_PERSISTENCE_BARS: int = 2       # Bars regime state holds after triggering
+REGIME_VOLUME_CONFIRMATION_MULTIPLIER: float = 0.8
+REGIME_VOLUME_WINDOW: int = 20
+REGIME_ATR_WINDOW: int = 14
+REGIME_FAILURE_PERSISTENCE_BARS: int = 1
+REGIME_BALANCE_PERSISTENCE_BARS: int = 1
+REGIME_AUTO_RESET_ON_SESSION: bool = True
+
+# ── Orderflow Detection ────────────────────────────────────────
+ORDERFLOW_VOLUME_CLIMAX_WINDOW: int = 20
+ORDERFLOW_VOLUME_CLIMAX_MIN_HISTORY: int = 5
+ORDERFLOW_VOLUME_CLIMAX_THRESHOLD: float = 1.25
+
+# ── Levels / Profile ───────────────────────────────────────────
+LEVELS_PROFILE_TICK_SIZE: str = "0.25"
+LEVELS_VALUE_AREA_FRACTION: str = "0.70"
+LEVELS_IB_START_ET: str = "09:30"
+LEVELS_IB_MINUTES: int = 60
+LEVELS_INCLUDE_PRIOR_HIGH_LOW: bool = True
+LEVELS_INCLUDE_PRIOR_CLOSE: bool = True
+LEVELS_INCLUDE_IB_EXTENSIONS: bool = True
+LEVELS_IB_EXTENSION_MULTIPLIERS: list[str] = ["1", "1.5", "2"]
+
+# ── Risk Infrastructure (rarely tuned) ─────────────────────────
+RISK_STALE_ACCOUNT_THRESHOLD_S: str = "5.0"
+RISK_MIN_STOP_DISTANCE_TICKS: str = "1"
+RISK_MAX_STOP_DISTANCE_TICKS: str = "160"
+RISK_SAFETY_BUFFER_PER_TRADE_MULT: str = "3"
+RISK_SAFETY_BUFFER_MLL_MULT: str = "0.10"
+RISK_ENFORCE_TRADE_WINDOW: bool = False
+RISK_ENFORCE_MAX_TRADES_PER_DAY: bool = False
+RISK_ENFORCE_FLATTEN_TIME: bool = True
+
+# ── Execution ──────────────────────────────────────────────────
+EXECUTION_ORDER_TIME_IN_FORCE: str = "DAY"
+EXECUTION_CLIENT_TAG_PREFIX: str = "VWAPWAVE"
+
+# ── Scoring (currently disabled) ───────────────────────────────
+SCORING_ENABLED: bool = False
+SCORING_DIMENSION_CAP: int = 25
+SCORING_RR_MIN_FOR_POINTS: str = "2.0"
+SCORING_RR_PERFECT: str = "5.0"
+SCORING_UNKNOWN_FIRST_TOUCH_POINTS: int = 6
+SCORING_UNKNOWN_ORDERFLOW_POINTS: int = 10
+
+# ── Backtest ───────────────────────────────────────────────────
+BACKTEST_SLIPPAGE_TICKS: str = "1"
+BACKTEST_FEE_PER_CONTRACT_SIDE: str = "1.34"
+BACKTEST_SYNTHETIC_START_PRICE: str = "5260.0"
+BACKTEST_SYNTHETIC_NUM_BARS: int = 120
+BACKTEST_SYNTHETIC_SEED: int = 42
+
+# ── Viability Rescue ───────────────────────────────────────────
+# When backtests produce 0 trades, loosen gates in these steps
+# until at least _MIN_VIABLE_TRADES appear.
 _MAX_VIABILITY_RESCUES: int = 5
 _MIN_VIABLE_TRADES: int = 1
 # Each rescue step is applied cumulatively: step 0 starts from baseline CONFIG,
@@ -184,42 +284,42 @@ def _write_config(overrides: dict[str, object] | None = None) -> None:
     _CONFIG.write_text(f"""\
 # Written by autoresearch/train.py — do not edit manually.
 # Restore with: git -C ~/projects/vwap_wave checkout -- config/default.yaml
-execution_mode: signal_only
-account_type: combine
-account_size: "50K"
+execution_mode: {EXECUTION_MODE}
+account_type: {ACCOUNT_TYPE}
+account_size: "{ACCOUNT_SIZE}"
 
-enabled_instruments: ["MES", "MNQ", "MGC"]
-allow_minis: false
+enabled_instruments: [{", ".join(f'"{s}"' for s in ENABLED_INSTRUMENTS)}]
+allow_minis: {_b(ALLOW_MINIS)}
 
-timezone_trading: "America/New_York"
-timezone_flatten: "America/Chicago"
-trade_start_et: "09:30"
-trade_end_et: "16:00"
-flatten_time_ct: "15:00"
+timezone_trading: "{TIMEZONE_TRADING}"
+timezone_flatten: "{TIMEZONE_FLATTEN}"
+trade_start_et: "{TRADE_START_ET}"
+trade_end_et: "{TRADE_END_ET}"
+flatten_time_ct: "{FLATTEN_TIME_CT}"
 
 max_open_positions_total: {MAX_OPEN_POSITIONS}
 max_position_contracts: {MAX_POSITION_CONTRACTS}
-max_trades_per_day: 99
+max_trades_per_day: {MAX_TRADES_PER_DAY}
 per_trade_risk_usd: "{PER_TRADE_RISK_USD}"
-personal_daily_loss_lock_usd: "200"
+personal_daily_loss_lock_usd: "{PERSONAL_DAILY_LOSS_LOCK_USD}"
 daily_profit_throttle_usd: "{DAILY_PROFIT_THROTTLE_USD}"
-safety_buffer_usd: "300"
+safety_buffer_usd: "{SAFETY_BUFFER_USD}"
 cushion_risk_fraction: "{CUSHION_RISK_FRACTION}"
 min_rr: "{MIN_RR}"
-funded_min_rr: "2.5"
+funded_min_rr: "{FUNDED_MIN_RR}"
 max_risk_fraction_of_daily_loss: "{MAX_RISK_FRACTION_OF_DAILY_LOSS}"
-max_consecutive_losses: 2
+max_consecutive_losses: {MAX_CONSECUTIVE_LOSSES}
 
 acceptance_time_bars_1m: {ACCEPTANCE_TIME_BARS_1M}
-acceptance_time_bars_5m: 1
+acceptance_time_bars_5m: {ACCEPTANCE_TIME_BARS_5M}
 acceptance_distance_atr_mult: "{ACCEPTANCE_DISTANCE_ATR_MULT}"
 regime_persistence_bars: {REGIME_PERSISTENCE_BARS}
 first_touch_only: {_b(FIRST_TOUCH_ONLY)}
 
-stop_buffer_atr_mult: "0.10"
-max_slippage_ticks: 2
-slippage_reserve_usd: "10"
-fees_reserve_usd: "5"
+stop_buffer_atr_mult: "{STOP_BUFFER_ATR_MULT}"
+max_slippage_ticks: {MAX_SLIPPAGE_TICKS}
+slippage_reserve_usd: "{SLIPPAGE_RESERVE_USD}"
+fees_reserve_usd: "{FEES_RESERVE_USD}"
 
 setup_enabled:
   setup_1: {_b(SETUP_1_ENABLED)}
@@ -227,26 +327,26 @@ setup_enabled:
   setup_3: {_b(SETUP_3_ENABLED)}
   setup_4: {_b(SETUP_4_ENABLED)}
 
-news_filter_enabled: true
+news_filter_enabled: {_b(NEWS_FILTER_ENABLED)}
 news_block_windows:
   - name: FOMC
     start_et: "13:45"
     end_et: "14:15"
     enabled: true
-fake_cvd_from_candles: false
-volume_climax_mult: "1.25"
-use_cvd_if_available: true
+fake_cvd_from_candles: {_b(FAKE_CVD_FROM_CANDLES)}
+volume_climax_mult: "{VOLUME_CLIMAX_MULT}"
+use_cvd_if_available: {_b(USE_CVD_IF_AVAILABLE)}
 
-compliance_confirmed: false
-live_trading: false
+compliance_confirmed: {_b(COMPLIANCE_CONFIRMED)}
+live_trading: {_b(LIVE_TRADING)}
 
 strategy:
-  symbol: MES
-  nautilus_instrument_id: MESM6.SIM
-  bar_timeframe: 1m
-  bar_aggregation_minutes: 1
-  signal_expiry_minutes: 1
-  recent_bar_window: 10
+  symbol: {STRATEGY_SYMBOL}
+  nautilus_instrument_id: {STRATEGY_NAUTILUS_INSTRUMENT_ID}
+  bar_timeframe: {STRATEGY_BAR_TIMEFRAME}
+  bar_aggregation_minutes: {STRATEGY_BAR_AGGREGATION_MINUTES}
+  signal_expiry_minutes: {STRATEGY_SIGNAL_EXPIRY_MINUTES}
+  recent_bar_window: {STRATEGY_RECENT_BAR_WINDOW}
 
 setups:
   enabled:
@@ -254,7 +354,7 @@ setups:
     setup_2: {_b(SETUP_2_ENABLED)}
     setup_3: {_b(SETUP_3_ENABLED)}
     setup_4: {_b(SETUP_4_ENABLED)}
-  evaluation_priority: [setup_2, setup_3, setup_1, setup_4]
+  evaluation_priority: [{", ".join(SETUP_EVALUATION_PRIORITY)}]
   stop_distance_points_setup_1: "{STOP_DISTANCE_SETUP_1}"
   stop_distance_points_setup_2: "{STOP_DISTANCE_SETUP_2}"
   stop_distance_points_setup_3: "{STOP_DISTANCE_SETUP_3}"
@@ -306,67 +406,67 @@ setups:
   setup_4_sequence_length: {SETUP_4_SEQUENCE_LENGTH}
 
 scoring:
-  enabled: false
+  enabled: {_b(SCORING_ENABLED)}
   min_scores:
     setup_1: {SETUP_1_BASE_SCORE}
     setup_2: {SETUP_2_BASE_SCORE}
     setup_3: {SETUP_3_BASE_SCORE}
     setup_4: {SETUP_4_BASE_SCORE}
-  dimension_cap: 25
-  rr_min_for_points: "2.0"
-  rr_perfect: "5.0"
-  unknown_first_touch_points: 6
-  unknown_orderflow_points: 10
+  dimension_cap: {SCORING_DIMENSION_CAP}
+  rr_min_for_points: "{SCORING_RR_MIN_FOR_POINTS}"
+  rr_perfect: "{SCORING_RR_PERFECT}"
+  unknown_first_touch_points: {SCORING_UNKNOWN_FIRST_TOUCH_POINTS}
+  unknown_orderflow_points: {SCORING_UNKNOWN_ORDERFLOW_POINTS}
 
 regime:
   acceptance_time_bars_1m: {ACCEPTANCE_TIME_BARS_1M}
-  acceptance_time_bars_5m: 1
+  acceptance_time_bars_5m: {ACCEPTANCE_TIME_BARS_5M}
   acceptance_distance_atr_mult: "{ACCEPTANCE_DISTANCE_ATR_MULT}"
-  volume_confirmation_multiplier: "0.8"
-  volume_window: 20
-  atr_window: 14
-  failure_persistence_bars: 1
-  balance_persistence_bars: 1
-  auto_reset_on_session: true
+  volume_confirmation_multiplier: "{REGIME_VOLUME_CONFIRMATION_MULTIPLIER}"
+  volume_window: {REGIME_VOLUME_WINDOW}
+  atr_window: {REGIME_ATR_WINDOW}
+  failure_persistence_bars: {REGIME_FAILURE_PERSISTENCE_BARS}
+  balance_persistence_bars: {REGIME_BALANCE_PERSISTENCE_BARS}
+  auto_reset_on_session: {_b(REGIME_AUTO_RESET_ON_SESSION)}
 
 orderflow:
-  volume_climax_window: 20
-  volume_climax_min_history: 5
-  volume_climax_threshold: "1.25"
-  use_cvd_if_available: true
-  fake_cvd_from_candles: false
+  volume_climax_window: {ORDERFLOW_VOLUME_CLIMAX_WINDOW}
+  volume_climax_min_history: {ORDERFLOW_VOLUME_CLIMAX_MIN_HISTORY}
+  volume_climax_threshold: "{ORDERFLOW_VOLUME_CLIMAX_THRESHOLD}"
+  use_cvd_if_available: {_b(USE_CVD_IF_AVAILABLE)}
+  fake_cvd_from_candles: {_b(FAKE_CVD_FROM_CANDLES)}
 
 levels:
-  profile_tick_size: "0.25"
-  value_area_fraction: "0.70"
-  ib_start_et: "09:30"
-  ib_minutes: 60
-  include_prior_high_low: true
-  include_prior_close: true
-  include_ib_extensions: true
-  ib_extension_multipliers: ["1", "1.5", "2"]
+  profile_tick_size: "{LEVELS_PROFILE_TICK_SIZE}"
+  value_area_fraction: "{LEVELS_VALUE_AREA_FRACTION}"
+  ib_start_et: "{LEVELS_IB_START_ET}"
+  ib_minutes: {LEVELS_IB_MINUTES}
+  include_prior_high_low: {_b(LEVELS_INCLUDE_PRIOR_HIGH_LOW)}
+  include_prior_close: {_b(LEVELS_INCLUDE_PRIOR_CLOSE)}
+  include_ib_extensions: {_b(LEVELS_INCLUDE_IB_EXTENSIONS)}
+  ib_extension_multipliers: [{", ".join(f'"{m}"' for m in LEVELS_IB_EXTENSION_MULTIPLIERS)}]
 
 risk:
-  stale_account_threshold_s: "5.0"
-  min_stop_distance_ticks: "1"
-  max_stop_distance_ticks: "160"
-  safety_buffer_per_trade_mult: "3"
-  safety_buffer_mll_mult: "0.10"
-  enforce_trade_window: false
-  enforce_max_trades_per_day: false
-  enforce_flatten_time: true
+  stale_account_threshold_s: "{RISK_STALE_ACCOUNT_THRESHOLD_S}"
+  min_stop_distance_ticks: "{RISK_MIN_STOP_DISTANCE_TICKS}"
+  max_stop_distance_ticks: "{RISK_MAX_STOP_DISTANCE_TICKS}"
+  safety_buffer_per_trade_mult: "{RISK_SAFETY_BUFFER_PER_TRADE_MULT}"
+  safety_buffer_mll_mult: "{RISK_SAFETY_BUFFER_MLL_MULT}"
+  enforce_trade_window: {_b(RISK_ENFORCE_TRADE_WINDOW)}
+  enforce_max_trades_per_day: {_b(RISK_ENFORCE_MAX_TRADES_PER_DAY)}
+  enforce_flatten_time: {_b(RISK_ENFORCE_FLATTEN_TIME)}
 
 execution:
-  order_time_in_force: DAY
-  client_tag_prefix: VWAPWAVE
+  order_time_in_force: {EXECUTION_ORDER_TIME_IN_FORCE}
+  client_tag_prefix: {EXECUTION_CLIENT_TAG_PREFIX}
 
 backtest:
   starting_balance: "{_STARTING_BALANCE}"
-  slippage_ticks: "1"
-  fee_per_contract_side: "1.34"
-  synthetic_start_price: "5260.0"
-  synthetic_num_bars: 120
-  synthetic_seed: 42
+  slippage_ticks: "{BACKTEST_SLIPPAGE_TICKS}"
+  fee_per_contract_side: "{BACKTEST_FEE_PER_CONTRACT_SIDE}"
+  synthetic_start_price: "{BACKTEST_SYNTHETIC_START_PRICE}"
+  synthetic_num_bars: {BACKTEST_SYNTHETIC_NUM_BARS}
+  synthetic_seed: {BACKTEST_SYNTHETIC_SEED}
   monte_carlo_iterations: {_MONTE_CARLO_ITERATIONS}
 """)
 
@@ -997,60 +1097,29 @@ def main() -> int:
     else:
         cascade = run_cascade_validation(env, result, folds)
         if cascade.diagnostics.gates_passed:
-            status_line = f"stage1_pass ({result.total_trades} trades)"
+            status_line = "STAGE 1 PASS ✓"
         else:
-            status_line = f"reject (gates: {','.join(cascade.diagnostics.gates_failed)})"
+            status_line = f"REJECT — {', '.join(cascade.diagnostics.gates_failed)}"
 
     elapsed = time.time() - t0
-    _write_score(result, cascade, rescue_steps, folds=folds, total_seconds=elapsed)
+    _write_score(result, cascade, rescue_steps, folds, elapsed)
 
-    # ── Output ─────────────────────────────────────────────────────
-    print("---")
-    print("validation:       mes_3_folds")
-    print("objective:        robust_score")
-    print(f"backtest_status:  {status_line}")
-    print(f"rescue_steps:     {rescue_steps}")
-    print(f"robust_score:     {cascade.diagnostics.robust_score:.2f}")
-    print(f"candidate_status: {cascade.diagnostics.candidate_status}")
-    print(f"gates_passed:     {'true' if cascade.diagnostics.gates_passed else 'false'}")
-    print("gates_failed:     " + (",".join(cascade.diagnostics.gates_failed) if cascade.diagnostics.gates_failed else "none"))
-    print(f"net_pnl:          {result.net_pnl:.2f}")
-    print(f"total_trades:     {result.total_trades}")
-    print(f"median_fold_pnl:  {cascade.diagnostics.median_fold_pnl:.2f}")
-    print(f"worst_fold_pnl:   {cascade.diagnostics.worst_fold_pnl:.2f}")
-    print(f"min_fold_trades:  {cascade.diagnostics.min_fold_trades}")
-    print(f"best_day_pnl:     {cascade.diagnostics.best_day_pnl:.2f}")
-    print(f"best_day_share:   {cascade.diagnostics.best_day_share * 100:.2f}%")
-    print(f"remove_best_day:  {cascade.diagnostics.remove_best_day_pnl:.2f}")
-    print(f"topstep_pass_px:  {cascade.diagnostics.topstep_pass_proxy * 100:.2f}%")
-    for fold in folds:
-        row = fold.result
-        print(f"{fold.name}_window:   {fold.start} -> {fold.end}")
-        print(f"{fold.name}_pnl:      {row.net_pnl:.2f}")
-        print(f"{fold.name}_trades:   {row.total_trades}")
-        print(f"{fold.name}_mll:      {'true' if row.mll_breached else 'false'}")
-    for setup in ["setup_1", "setup_2", "setup_3", "setup_4"]:
-        trades, pnl = result.setup_perf[setup]
-        print(f"{setup}_pnl:      {pnl:.2f}")
-        print(f"{setup}_trades:   {trades}")
-    if cascade.slippage is None:
-        print("slippage_stress:  skipped")
-    else:
-        print(f"slippage_stress:  {'pass' if cascade.slippage.gates_passed else 'fail'}")
-        print(f"slippage_pnl:     {cascade.slippage.net_pnl:.2f}")
-        print(f"slippage_score:   {cascade.slippage.robust_score:.2f}")
-    if cascade.neighborhood:
-        for row in cascade.neighborhood:
-            print(f"neighbor_{row.value:.2f}_score: {row.robust_score:.2f}")
-            print(f"neighbor_{row.value:.2f}_pnl:   {row.net_pnl:.2f}")
-            print(f"neighbor_{row.value:.2f}_pass:  {'true' if row.gates_passed else 'false'}")
-    else:
-        print("neighborhood:     skipped")
-    print(f"promotion_ready:  {'true' if cascade.promotion_ready else 'false'}")
-    print(f"mll_breached:     {'true' if result.mll_breached else 'false'}")
-    print(f"total_seconds:    {elapsed:.1f}")
-    return 0
+    print(f"\n{'='*50}")
+    print(f"  STATUS: {status_line}")
+    print(f"  Score: {cascade.diagnostics.robust_score:,.1f}")
+    print(f"  Net PnL: ${result.net_pnl:,.2f}")
+    print(f"  Total trades: {result.total_trades}")
+    print(f"  Rescue steps: {rescue_steps}")
+    print(f"  MLL breached: {result.mll_breached}")
+    print(f"  Promotion ready: {cascade.promotion_ready}")
+    for setup, (trades, pnl) in result.setup_perf.items():
+        print(f"  {setup}: {trades}t, ${pnl:,.2f}")
+    print(f"{'='*50}")
+    print(f"Results written to score.json")
+
+    return 0 if cascade.diagnostics.gates_passed else 1
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    import sys
+    sys.exit(main())
