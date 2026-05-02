@@ -511,11 +511,16 @@ def _run(
         "topstepx",
         "--symbol",
         symbol,
-        "--setups",
-        "all",
         "--max-signal-details",
         "0",
     ]
+    # Build --setups from CONFIG per-setup enablement booleans
+    enabled_setups = []
+    for s in ("SETUP_1_ENABLED", "SETUP_2_ENABLED", "SETUP_3_ENABLED", "SETUP_4_ENABLED"):
+        if globals().get(s, True):
+            enabled_setups.append(s.replace("_ENABLED", "").lower())
+    if enabled_setups:
+        cmd += ["--setups", ",".join(enabled_setups)]
     if start and end:
         cmd += ["--start", start, "--end", end]
     else:
