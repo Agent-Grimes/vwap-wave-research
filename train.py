@@ -21,7 +21,7 @@ from __future__ import annotations
 # ── Setup Enablement ───────────────────────────────────────────
 SETUP_1_ENABLED: bool = True
 SETUP_2_ENABLED: bool = False
-SETUP_3_ENABLED: bool = False
+SETUP_3_ENABLED: bool = True
 SETUP_4_ENABLED: bool = False
 
 # ── Setup Base Scores ──────────────────────────────────────────
@@ -32,7 +32,7 @@ SETUP_4_BASE_SCORE: int = 80   # VWAP Bounce
 
 # ── Evaluation Priority ────────────────────────────────────────
 # Order setups are checked; first triggered wins.
-SETUP_EVALUATION_PRIORITY: list[str] = ["setup_2", "setup_3", "setup_1", "setup_4"]
+SETUP_EVALUATION_PRIORITY: list[str] = ["setup_1", "setup_2", "setup_3", "setup_4"]
 
 # ── Per-Setup Stop Distances (points) ──────────────────────────
 STOP_DISTANCE_SETUP_1: float = 7.0
@@ -60,6 +60,8 @@ SETUP_1_MIN_BODY_RATIO: float = 0.0
 SETUP_1_MIN_CLOSE_RATIO: float = 0.0
 SETUP_1_MIN_VWAP_SLOPE: float = 0.0
 SETUP_1_TWO_BAR_CONFIRM: bool = False
+SETUP_1_ACTIVE_START_ET: str = "09:30"   # None = no daytime gate (Eastern)
+SETUP_1_ACTIVE_END_ET: str = "16:00"     # None = no daytime gate (Eastern)
 
 # ── Setup 2: Fade Value Area Extremes ──────────────────────────
 SETUP_2_MAX_VWAP_SLOPE: float = 0.2
@@ -79,6 +81,8 @@ SETUP_3_USE_WICK_STOP: bool = False
 SETUP_3_MIN_BODY_RATIO: float = 0.0
 SETUP_3_MIN_CLOSE_RATIO: float = 0.0
 SETUP_3_MAX_TRADES_PER_DAY: int = 5
+SETUP_3_ACTIVE_START_ET: str = "09:30"   # None = no daytime gate (Eastern)
+SETUP_3_ACTIVE_END_ET: str = "16:00"     # None = no daytime gate (Eastern)
 
 # ── Setup 4: VWAP Bounce ───────────────────────────────────────
 SETUP_4_MIN_DISCOVERY_BARS: int = 3
@@ -382,6 +386,8 @@ setups:
   setup_1_min_close_ratio: "{SETUP_1_MIN_CLOSE_RATIO}"
   setup_1_min_vwap_slope: "{SETUP_1_MIN_VWAP_SLOPE}"
   setup_1_two_bar_confirm: {_b(SETUP_1_TWO_BAR_CONFIRM)}
+  setup_1_active_start_et: \"{SETUP_1_ACTIVE_START_ET}\"
+  setup_1_active_end_et: \"{SETUP_1_ACTIVE_END_ET}\"
   # Setup 2
   setup_2_max_vwap_slope: "{SETUP_2_MAX_VWAP_SLOPE}"
   setup_2_atr_proximity_fallback: "{SETUP_2_ATR_PROXIMITY_FALLBACK}"
@@ -399,6 +405,8 @@ setups:
   setup_3_min_body_ratio: "{SETUP_3_MIN_BODY_RATIO}"
   setup_3_min_close_ratio: "{SETUP_3_MIN_CLOSE_RATIO}"
   setup_3_max_trades_per_day: {SETUP_3_MAX_TRADES_PER_DAY}
+  setup_3_active_start_et: \"{SETUP_3_ACTIVE_START_ET}\"
+  setup_3_active_end_et: \"{SETUP_3_ACTIVE_END_ET}\"
   # Setup 4
   setup_4_min_discovery_bars: {SETUP_4_MIN_DISCOVERY_BARS}
   setup_4_min_slope: "{SETUP_4_MIN_SLOPE}"
