@@ -21,7 +21,7 @@ from __future__ import annotations
 # ── Setup Enablement ───────────────────────────────────────────
 SETUP_1_ENABLED: bool = True
 SETUP_2_ENABLED: bool = False
-SETUP_3_ENABLED: bool = True
+SETUP_3_ENABLED: bool = False
 SETUP_4_ENABLED: bool = False
 
 # ── Setup Base Scores ──────────────────────────────────────────
@@ -32,7 +32,7 @@ SETUP_4_BASE_SCORE: int = 80   # VWAP Bounce
 
 # ── Evaluation Priority ────────────────────────────────────────
 # Order setups are checked; first triggered wins.
-SETUP_EVALUATION_PRIORITY: list[str] = ["setup_1", "setup_2", "setup_3", "setup_4"]
+SETUP_EVALUATION_PRIORITY: list[str] = ["setup_2", "setup_3", "setup_1", "setup_4"]
 
 # ── Per-Setup Stop Distances (points) ──────────────────────────
 STOP_DISTANCE_SETUP_1: float = 7.0
