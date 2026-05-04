@@ -107,6 +107,11 @@ MAX_OPEN_POSITIONS: int = 1
 MAX_POSITION_CONTRACTS: int = 5
 MAX_RISK_FRACTION_OF_DAILY_LOSS: float = 0.80
 
+# ── Dynamic Stop Widening ──────────────────────────────────────
+DYNAMIC_STOP_WIDENING_ENABLED: bool = True
+DYNAMIC_STOP_WIDENING_CUSHION_THRESHOLD_USD: int = 750
+DYNAMIC_STOP_WIDENING_MAX_MULT: float = 2.0
+
 # ── Stop / Slippage Buffers (rarely tuned) ─────────────────────
 STOP_BUFFER_ATR_MULT: float = 0.10     # Extra padding on stop distance as ATR fraction
 MAX_SLIPPAGE_TICKS: int = 2            # Max ticks of slippage per execution
@@ -465,6 +470,9 @@ risk:
   enforce_trade_window: {_b(RISK_ENFORCE_TRADE_WINDOW)}
   enforce_max_trades_per_day: {_b(RISK_ENFORCE_MAX_TRADES_PER_DAY)}
   enforce_flatten_time: {_b(RISK_ENFORCE_FLATTEN_TIME)}
+  dynamic_stop_widening_enabled: {_b(DYNAMIC_STOP_WIDENING_ENABLED)}
+  dynamic_stop_widening_cushion_threshold_usd: "{DYNAMIC_STOP_WIDENING_CUSHION_THRESHOLD_USD}"
+  dynamic_stop_widening_max_mult: "{DYNAMIC_STOP_WIDENING_MAX_MULT}"
 
 execution:
   order_time_in_force: {EXECUTION_ORDER_TIME_IN_FORCE}
