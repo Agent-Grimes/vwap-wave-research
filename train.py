@@ -53,15 +53,15 @@ RR_BONUS_POINTS_PER_RR: int = 5
 RR_BONUS_MAX: int = 10
 
 # ── Setup 1: Discovery Continuation ────────────────────────────
-SETUP_1_ENTRY_ZONE_LOWER_SIGMA: float = 0.92
-SETUP_1_ENTRY_ZONE_UPPER_SIGMA: float = 1.08
+SETUP_1_ENTRY_ZONE_LOWER_SIGMA: float = 0.75
+SETUP_1_ENTRY_ZONE_UPPER_SIGMA: float = 1.25
 SETUP_1_REQUIRE_BAND_PIERCE: bool = False
 SETUP_1_MIN_BODY_RATIO: float = 0.0
 SETUP_1_MIN_CLOSE_RATIO: float = 0.0
 SETUP_1_MIN_VWAP_SLOPE: float = 0.0
 SETUP_1_TWO_BAR_CONFIRM: bool = False
-SETUP_1_ACTIVE_START_ET: str = "09:30"   # None = no daytime gate (Eastern)
-SETUP_1_ACTIVE_END_ET: str = "16:00"     # None = no daytime gate (Eastern)
+SETUP_1_ACTIVE_START_ET: str = "10:30"   # MNQ lunch-hour edge
+SETUP_1_ACTIVE_END_ET: str = "13:30"     # MNQ lunch-hour edge
 
 # ── Setup 2: Fade Value Area Extremes ──────────────────────────
 SETUP_2_MAX_VWAP_SLOPE: float = 0.2
@@ -104,7 +104,7 @@ FUNDED_MIN_RR: float = 2.5             # Min R:R for funded accounts (stricter)
 MAX_CONSECUTIVE_LOSSES: int = 2        # Stop after N consecutive losing trades
 MAX_TRADES_PER_DAY: int = 99           # Global daily trade cap (per-instrument)
 MAX_OPEN_POSITIONS: int = 1
-MAX_POSITION_CONTRACTS: int = 5
+MAX_POSITION_CONTRACTS: int = 2
 MAX_RISK_FRACTION_OF_DAILY_LOSS: float = 0.80
 
 # ── Dynamic Stop Widening ──────────────────────────────────────
@@ -129,8 +129,8 @@ TIMEZONE_FLATTEN: str = "America/Chicago"
 NEWS_FILTER_ENABLED: bool = True       # Block trading during high-impact news
 
 # ── Strategy / Instrument (rarely tuned) ───────────────────────
-STRATEGY_SYMBOL: str = "MES"
-STRATEGY_NAUTILUS_INSTRUMENT_ID: str = "MESM6.SIM"
+STRATEGY_SYMBOL: str = "MNQ"
+STRATEGY_NAUTILUS_INSTRUMENT_ID: str = "MNQM6.SIM"
 STRATEGY_BAR_TIMEFRAME: str = "1m"
 STRATEGY_BAR_AGGREGATION_MINUTES: int = 1
 STRATEGY_SIGNAL_EXPIRY_MINUTES: int = 1
@@ -140,8 +140,10 @@ STRATEGY_RECENT_BAR_WINDOW: int = 10
 EXECUTION_MODE: str = "signal_only"    # signal_only | auto | paper
 ACCOUNT_TYPE: str = "combine"          # combine | funded
 ACCOUNT_SIZE: str = "50K"
-ENABLED_INSTRUMENTS: list[str] = ["MES", "MNQ", "MGC"]
-ALLOW_MINIS: bool = False
+ENABLED_INSTRUMENTS: list[str] = ["MNQ"]
+ALLOW_MINIS: bool = True
+INSTRUMENTS_MNQ_NAUTILUS_ID: str = "CON.F.US.MNQ.M26.TOPSTEPX"
+INSTRUMENTS_MNQ_TICK_SIZE: str = "0.25"
 COMPLIANCE_CONFIRMED: bool = False
 LIVE_TRADING: bool = False
 
@@ -180,7 +182,7 @@ LEVELS_IB_EXTENSION_MULTIPLIERS: list[str] = ["1", "1.5", "2"]
 # ── Risk Infrastructure (rarely tuned) ─────────────────────────
 RISK_STALE_ACCOUNT_THRESHOLD_S: str = "5.0"
 RISK_MIN_STOP_DISTANCE_TICKS: str = "1"
-RISK_MAX_STOP_DISTANCE_TICKS: str = "160"
+RISK_MAX_STOP_DISTANCE_TICKS: str = "400"
 RISK_SAFETY_BUFFER_PER_TRADE_MULT: str = "3"
 RISK_SAFETY_BUFFER_MLL_MULT: str = "0.10"
 RISK_ENFORCE_TRADE_WINDOW: bool = False
@@ -252,7 +254,7 @@ _VWAP_ROOT = Path.home() / "projects" / "vwap_wave"
 _VWAP_PYTHON = _VWAP_ROOT / ".venv" / "bin" / "python"
 _BACKTEST = _VWAP_ROOT / "spikes" / "backtest_runner.py"
 _CONFIG = _VWAP_ROOT / "config" / "default.yaml"
-_SYMBOLS = ["MES"]  # NOTE: unused by main(); evaluate_mes_folds() hardcodes symbol="MES"
+_SYMBOLS = ["MNQ"]
 _FOLD_SIZE_TRADING_DAYS = 10
 _NUM_FOLDS = 3
 _MIN_TOTAL_TRADES = 15
@@ -601,17 +603,17 @@ def _build_mes_fold_windows(as_of: date) -> list[tuple[str, str, str]]:
     return folds
 
 
-def _latest_available_mes_date() -> date:
+def _latest_available_symbol_date(symbol: str = "MNQ") -> date:
     dates: list[date] = []
     data_dir = _VWAP_ROOT / "data"
-    for path in data_dir.glob("topstepx_CON_F_US_MES*_1m_*.raw.jsonl"):
+    for path in data_dir.glob(f"topstepx_CON_F_US_{symbol}*_1m_*.raw.jsonl"):
         if path.stat().st_size == 0:
             continue
         match = re.search(r"_(\d{4}-\d{2}-\d{2})\.raw\.jsonl$", path.name)
         if match:
             dates.append(date.fromisoformat(match.group(1)))
     if not dates:
-        raise RuntimeError("No cached MES TopstepX raw files found")
+        raise RuntimeError("No cached TopstepX raw files found")
     return max(dates)
 
 
@@ -785,7 +787,7 @@ def run_cascade_validation(env: dict[str, str], result: EvaluationResult, folds:
     if not diagnostics.gates_passed:
         return CascadeReport(diagnostics=diagnostics, slippage=None, neighborhood=(), promotion_ready=False)
 
-    stress_result, stress_folds = evaluate_mes_folds(env, extra_args=_SLIPPAGE_STRESS_ARGS)
+    stress_result, stress_folds = evaluate_folds(env, extra_args=_SLIPPAGE_STRESS_ARGS)
     stress_diag = calculate_robust_diagnostics(stress_result, stress_folds)
     slippage = StressResult(
         name="slippage_2_ticks_fee_2_side",
@@ -801,7 +803,7 @@ def run_cascade_validation(env: dict[str, str], result: EvaluationResult, folds:
     neighborhood: list[NeighborhoodResult] = []
     base_value = float(globals()[_NEIGHBORHOOD_PARAM])
     for value in (base_value - _NEIGHBORHOOD_STEP, base_value + _NEIGHBORHOOD_STEP):
-        neighbor_result, neighbor_folds = evaluate_mes_folds(
+        neighbor_result, neighbor_folds = evaluate_folds(
             env,
             config_overrides={_NEIGHBORHOOD_PARAM: round(value, 2)},
         )
@@ -862,7 +864,7 @@ def evaluate_all_symbols(env: dict[str, str]) -> EvaluationResult:
     )
 
 
-def evaluate_mes_folds(
+def evaluate_folds(
     env: dict[str, str],
     *,
     extra_args: list[str] | None = None,
@@ -872,8 +874,9 @@ def evaluate_mes_folds(
         _write_config(config_overrides)
     setups = ["setup_1", "setup_2", "setup_3", "setup_4"]
     fold_results: list[FoldResult] = []
-    for name, start, end in _build_mes_fold_windows(_latest_available_mes_date()):
-        output = _run(env, "MES", start, end, extra_args=extra_args)
+    symbol = STRATEGY_SYMBOL
+    for name, start, end in _build_mes_fold_windows(_latest_available_symbol_date()):
+        output = _run(env, symbol, start, end, extra_args=extra_args)
         setup_perf = {setup: _parse_setup(output, setup) for setup in setups}
         net_pnl, mll_breached, total_trades = _parse_combined(output)
         fold_results.append(
@@ -882,7 +885,7 @@ def evaluate_mes_folds(
                 start=start,
                 end=end,
                 result=SymbolResult(
-                    symbol="MES",
+                    symbol=symbol,
                     output=output,
                     net_pnl=net_pnl,
                     mll_breached=mll_breached,
@@ -1046,7 +1049,7 @@ def _run_viability_rescue(env: dict[str, str]) -> tuple[EvaluationResult, list[F
     
     # First, run with current (baseline) config
     _write_config()
-    result, folds = evaluate_mes_folds(env)
+    result, folds = evaluate_folds(env)
     
     if not _is_backtest_dead(result):
         print(f"  Viability: OK ({result.total_trades} trades)")
@@ -1073,7 +1076,7 @@ def _run_viability_rescue(env: dict[str, str]) -> tuple[EvaluationResult, list[F
                   f"step {step_idx+1} values may violate constraints. Skipping step.")
             continue
         
-        result, folds = evaluate_mes_folds(env)
+        result, folds = evaluate_folds(env)
         steps_applied = step_idx + 1
         
         if not _is_backtest_dead(result):
