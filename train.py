@@ -252,7 +252,7 @@ _VWAP_ROOT = Path.home() / "projects" / "vwap_wave"
 _VWAP_PYTHON = _VWAP_ROOT / ".venv" / "bin" / "python"
 _BACKTEST = _VWAP_ROOT / "spikes" / "backtest_runner.py"
 _CONFIG = _VWAP_ROOT / "config" / "default.yaml"
-_SYMBOLS = ["MGC"]
+_SYMBOLS = ["MES"]  # NOTE: unused by main(); evaluate_mes_folds() hardcodes symbol="MES"
 _FOLD_SIZE_TRADING_DAYS = 10
 _NUM_FOLDS = 3
 _MIN_TOTAL_TRADES = 15
