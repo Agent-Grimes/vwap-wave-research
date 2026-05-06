@@ -35,7 +35,7 @@ SETUP_4_BASE_SCORE: int = 80   # VWAP Bounce
 SETUP_EVALUATION_PRIORITY: list[str] = ["setup_2", "setup_3", "setup_1", "setup_4"]
 
 # ── Per-Setup Stop Distances (points) ──────────────────────────
-STOP_DISTANCE_SETUP_1: float = 7.0
+STOP_DISTANCE_SETUP_1: float = 35.0   # best MLL-only candidate
 STOP_DISTANCE_SETUP_2: float = 5.0
 STOP_DISTANCE_SETUP_3: float = 4.5
 STOP_DISTANCE_SETUP_4: float = 4.0
@@ -60,8 +60,8 @@ SETUP_1_MIN_BODY_RATIO: float = 0.0
 SETUP_1_MIN_CLOSE_RATIO: float = 0.0
 SETUP_1_MIN_VWAP_SLOPE: float = 0.0
 SETUP_1_TWO_BAR_CONFIRM: bool = False
-SETUP_1_ACTIVE_START_ET: str = "10:30"   # MNQ lunch-hour edge
-SETUP_1_ACTIVE_END_ET: str = "13:30"     # MNQ lunch-hour edge
+SETUP_1_ACTIVE_START_ET: str = "10:30"   # best MLL-only candidate
+SETUP_1_ACTIVE_END_ET: str = "13:30"     # Config D: 30d ≥$1,500, MLL ≥-$1,000
 
 # ── Setup 2: Fade Value Area Extremes ──────────────────────────
 SETUP_2_MAX_VWAP_SLOPE: float = 0.2
@@ -97,18 +97,24 @@ MIN_RR: float = 2.0                    # Risk-engine floor R:R
 CUSHION_RISK_FRACTION: float = 0.50    # Fraction of account equity reserved as cushion
 PER_TRADE_RISK_USD: int = 150          # Dollar risk per trade
 DAILY_PROFIT_THROTTLE_USD: int = 500   # Lock trading after daily profit target hit
-FLATTEN_ON_PROFIT_THROTTLE: bool = True  # Close all positions when profit throttle triggers
+FLATTEN_ON_PROFIT_THROTTLE: bool = True   # Re-enable: throttle filters post-profit losing days
 PERSONAL_DAILY_LOSS_LOCK_USD: int = 200  # Hard daily loss stop
 SAFETY_BUFFER_USD: int = 300           # Extra buffer on top of loss lock
 FUNDED_MIN_RR: float = 2.5             # Min R:R for funded accounts (stricter)
 MAX_CONSECUTIVE_LOSSES: int = 2        # Stop after N consecutive losing trades
 MAX_TRADES_PER_DAY: int = 99           # Global daily trade cap (per-instrument)
 MAX_OPEN_POSITIONS: int = 1
-MAX_POSITION_CONTRACTS: int = 2
+MAX_POSITION_CONTRACTS: int = 2         # 2ct default
+
+# ── R-Based Trailing Stop ─────────────────────────────────────
+TRAILING_STOP_ENABLED: bool = False     # Config D: trailing OFF (fixed 35pt stop)
+BREAKEVEN_TRIGGER_R: float = 1.5        # Move stop to breakeven at this many R
+TRAILING_STOP_ACTIVATION_R: float = 2.0 # Activate trailing stop at this many R
+TRAILING_STOP_TRAILING_R: float = 0.5   # Trail distance in R from best price
 MAX_RISK_FRACTION_OF_DAILY_LOSS: float = 0.80
 
 # ── Dynamic Stop Widening ──────────────────────────────────────
-DYNAMIC_STOP_WIDENING_ENABLED: bool = True
+DYNAMIC_STOP_WIDENING_ENABLED: bool = False
 DYNAMIC_STOP_WIDENING_CUSHION_THRESHOLD_USD: int = 750
 DYNAMIC_STOP_WIDENING_MAX_MULT: float = 2.0
 
@@ -186,7 +192,7 @@ RISK_MAX_STOP_DISTANCE_TICKS: str = "400"
 RISK_SAFETY_BUFFER_PER_TRADE_MULT: str = "3"
 RISK_SAFETY_BUFFER_MLL_MULT: str = "0.10"
 RISK_ENFORCE_TRADE_WINDOW: bool = False
-RISK_ENFORCE_MAX_TRADES_PER_DAY: bool = False
+RISK_ENFORCE_MAX_TRADES_PER_DAY: bool = False  # Reverted — 6/day was too tight
 RISK_ENFORCE_FLATTEN_TIME: bool = True
 
 # ── Execution ──────────────────────────────────────────────────
@@ -475,6 +481,13 @@ risk:
   dynamic_stop_widening_enabled: {_b(DYNAMIC_STOP_WIDENING_ENABLED)}
   dynamic_stop_widening_cushion_threshold_usd: "{DYNAMIC_STOP_WIDENING_CUSHION_THRESHOLD_USD}"
   dynamic_stop_widening_max_mult: "{DYNAMIC_STOP_WIDENING_MAX_MULT}"
+
+trade_management:
+  trailing_stop_enabled: {_b(TRAILING_STOP_ENABLED)}
+  breakeven_trigger_r: "{BREAKEVEN_TRIGGER_R}"
+  trailing_stop_activation_r: "{TRAILING_STOP_ACTIVATION_R}"
+  trailing_stop_trailing_r: "{TRAILING_STOP_TRAILING_R}"
+  breakeven_offset_ticks: "4"
 
 execution:
   order_time_in_force: {EXECUTION_ORDER_TIME_IN_FORCE}
